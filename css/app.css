@@ -423,3 +423,150 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
   #scheduleView > * { max-width: 760px; }
   #tripSheet, #pickSheet, #schedSheet { left: 50%; right: auto; width: 520px; margin-left: -260px; }
 }
+
+/* ---------- 行程分頁：日期切換（所有風格都有） ---------- */
+.day-tabs { position: sticky; top: -12px; z-index: 5; display: flex; gap: 6px; overflow-x: auto; margin: 10px -12px 0; padding: 8px 12px; background: var(--paper); scrollbar-width: none; }
+.day-tabs::-webkit-scrollbar { display: none; }
+.must-tag { display: none; }
+.hero { display: none; }
+
+/* ---------- 繪本風格（預設；更多 → 外觀 → 風格）：墨線粗框、大圓角、平塗，有淺色和深色 ----------
+   珊瑚粉、山吹黃、水色、若竹綠只當底色，上面的字一律用 --e-on（深墨色），淺色、深色都看得清楚。 */
+:root[data-style="ehon"] {
+  --paper: #FFFCF6; --card: #FFFFFF; --ink: #3E3A39; --muted: #6B6461;
+  --line: #E5DCCB; --soft: #F4EEE2;
+  --accent: #B5523F; --accent-soft: #FCE0DA;
+  --teal: #2C6F8C; --teal-soft: #DCEEF6;
+  --good: #3D7A34; --good-soft: #E3F1DA;
+  --mid: #8E6300; --mid-soft: #FCEFC8;
+  --low: #6F6863; --low-soft: #EFEAE2;
+  --rep: #5E4BA6; --rep-soft: #E9E3F7;
+  --bad: #B23A2A; --bad-soft: #FBDCD5;
+  --pink: #B8455A; --pink-soft: #FCE0DA;
+  --shadow: none;
+  --radius: 20px;
+  --e-coral: #F2A497; --e-yellow: #F6D27A; --e-water: #A8D3E6; --e-green: #B9DAA5;
+  --e-gray: #E8E2D8; --e-rep: #D9D0F2;
+  --e-stroke: #3E3A39; --e-on: #3E3A39; --e-sky: #FFF4DE; --e-night: 0;
+  --e-bold: 3px solid var(--e-stroke); --e-thin: 2px solid var(--e-stroke);
+  color-scheme: light;
+}
+/* 繪本深色：夜晚的和紙；線框改成淺色，淺色系稍微壓暗 */
+@media (prefers-color-scheme: dark) {
+  :root[data-style="ehon"]:not([data-theme="light"]) {
+    --paper: #24211F; --card: #2F2B28; --ink: #F3EDE2; --muted: #B8AFA5;
+    --line: #4A4440; --soft: #3A3532;
+    --accent: #F0A08F; --accent-soft: #4A302A;
+    --teal: #8CC5DD; --teal-soft: #243843;
+    --good: #A6D48F; --good-soft: #283A22;
+    --mid: #EBC56A; --mid-soft: #3D3220;
+    --low: #B0A89F; --low-soft: #3A3532;
+    --rep: #C9B8FF; --rep-soft: #332B52;
+    --bad: #F08A78; --bad-soft: #4A2620;
+    --pink: #F0A0B0; --pink-soft: #4A2A32;
+    --e-coral: #E8968A; --e-yellow: #E8C46A; --e-water: #94C4D8; --e-green: #A8CC92;
+    --e-gray: #BDB5AB; --e-rep: #BFB2E8;
+    --e-stroke: #D8CFC2; --e-on: #2B2826; --e-sky: #2E3554; --e-night: 1;
+    color-scheme: dark;
+  }
+}
+:root[data-style="ehon"][data-theme="dark"] {
+  --paper: #24211F; --card: #2F2B28; --ink: #F3EDE2; --muted: #B8AFA5;
+  --line: #4A4440; --soft: #3A3532;
+  --accent: #F0A08F; --accent-soft: #4A302A;
+  --teal: #8CC5DD; --teal-soft: #243843;
+  --good: #A6D48F; --good-soft: #283A22;
+  --mid: #EBC56A; --mid-soft: #3D3220;
+  --low: #B0A89F; --low-soft: #3A3532;
+  --rep: #C9B8FF; --rep-soft: #332B52;
+  --bad: #F08A78; --bad-soft: #4A2620;
+  --pink: #F0A0B0; --pink-soft: #4A2A32;
+  --e-coral: #E8968A; --e-yellow: #E8C46A; --e-water: #94C4D8; --e-green: #A8CC92;
+  --e-gray: #BDB5AB; --e-rep: #BFB2E8;
+  --e-stroke: #D8CFC2; --e-on: #2B2826; --e-sky: #2E3554; --e-night: 1;
+  color-scheme: dark;
+}
+[data-style="ehon"] body { font-family: "Huninn", "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif; letter-spacing: .02em; }
+[data-style="ehon"] .topbar { background: var(--paper); border-bottom: var(--e-bold); }
+[data-style="ehon"] .bottom-nav { background: var(--paper); border-top: var(--e-bold); }
+[data-style="ehon"] .bottom-nav button.active { color: var(--ink); }
+[data-style="ehon"] .bottom-nav button span { display: flex; align-items: center; justify-content: center; width: 44px; height: 28px; border-radius: 999px; }
+[data-style="ehon"] .bottom-nav button.active span { background: var(--e-yellow); box-shadow: inset 0 0 0 2px var(--e-stroke); }
+/* 大框：3px；小元件：2px */
+[data-style="ehon"] .card, [data-style="ehon"] .panel, [data-style="ehon"] .day, [data-style="ehon"] .lg-muni,
+[data-style="ehon"] .trip-row, [data-style="ehon"] .peek, [data-style="ehon"] .login-box { border: var(--e-bold); box-shadow: none; }
+[data-style="ehon"] .sheet { border: var(--e-bold); border-bottom: 0; border-radius: 26px 26px 0 0; box-shadow: none; }
+[data-style="ehon"] .sheet-head::before { background: var(--e-stroke); }
+[data-style="ehon"] .chip, [data-style="ehon"] .btn, [data-style="ehon"] .date-btn, [data-style="ehon"] .fab,
+[data-style="ehon"] .go-btn, [data-style="ehon"] .score { border: var(--e-thin); }
+[data-style="ehon"] .list-tools input, [data-style="ehon"] .list-tools select, [data-style="ehon"] .field input, [data-style="ehon"] .field textarea,
+[data-style="ehon"] .pick-search, [data-style="ehon"] .cat-edit select, [data-style="ehon"] .f-row select,
+[data-style="ehon"] .trip-new-row input, [data-style="ehon"] .login-box input { border: var(--e-thin); border-radius: 12px; }
+[data-style="ehon"] .goal-add { border: 2px dashed var(--e-stroke); }
+[data-style="ehon"] .chip.on { background: var(--e-water); border-color: var(--e-stroke); color: var(--e-on); }
+[data-style="ehon"] .chip.must.on { background: var(--e-coral); border-color: var(--e-stroke); }
+[data-style="ehon"] .chip .dot { background: var(--e-coral); color: var(--e-on); }
+[data-style="ehon"] .btn { background: var(--card); border-radius: 14px; }
+[data-style="ehon"] .btn.primary { background: var(--e-water); border-color: var(--e-stroke); color: var(--e-on); }
+[data-style="ehon"] .btn.must-on { background: var(--e-coral); border-color: var(--e-stroke); color: var(--e-on); }
+[data-style="ehon"] .btn.danger { border-color: var(--bad); }
+[data-style="ehon"] .date-btn.not-today { background: var(--e-yellow); border-color: var(--e-stroke); color: var(--e-on); }
+[data-style="ehon"] .go-btn, [data-style="ehon"] .fab { background: var(--e-water); color: var(--e-on); }
+[data-style="ehon"] .fab.on { background: var(--e-yellow); color: var(--e-on); }
+[data-style="ehon"] .login-box button { background: var(--e-coral); color: var(--e-on); border: var(--e-thin); }
+/* 分數：底色表示前／中／後段，字一律深墨色 */
+[data-style="ehon"] .score { color: var(--e-on); }
+[data-style="ehon"] .t-good { background: var(--e-green); }
+[data-style="ehon"] .t-mid { background: var(--e-yellow); }
+[data-style="ehon"] .t-low { background: var(--e-gray); }
+[data-style="ehon"] .t-rep { background: var(--e-rep); }
+[data-style="ehon"] .badge { box-shadow: inset 0 0 0 1.5px var(--e-stroke); color: var(--e-on); }
+[data-style="ehon"] .b-must { background: var(--e-coral); }
+[data-style="ehon"] .b-maybe, [data-style="ehon"] .badge.b-note { background: var(--e-yellow); }
+[data-style="ehon"] .badge.b-tool { background: var(--e-water); }
+[data-style="ehon"] .b-arch { background: var(--e-gray); }
+[data-style="ehon"] .b-closed { background: var(--bad-soft); color: var(--bad); }
+[data-style="ehon"] .lg-n { background: var(--e-water); color: var(--e-on); }
+[data-style="ehon"] .goal { color: var(--ink); }
+[data-style="ehon"] .switch input:checked + span { background: var(--e-green); box-shadow: inset 0 0 0 2px var(--e-stroke); }
+[data-style="ehon"] .toast { background: var(--ink); color: var(--paper); }
+[data-style="ehon"] .photo img, [data-style="ehon"] .tool-image img { border: var(--e-thin); }
+.theme-gap { margin-top: 12px; }
+
+/* 首頁插圖＋標題＋出發倒數（插圖的線條固定深墨色；深色時天空變夜空、出現星星） */
+[data-style="ehon"] .hero { display: block; background: var(--e-sky); border: var(--e-bold); border-radius: 26px; overflow: hidden; margin-bottom: 12px; }
+.hero-art { display: block; width: 100%; height: auto; }
+.hero-art .e-stars { opacity: var(--e-night, 0); }
+.hero-text { background: var(--card); border-top: var(--e-bold); padding: 10px 16px 14px; text-align: center; }
+.hero-text h2 { margin: 0; font-size: 22px; font-weight: 400; }
+.hero-dates { color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+.hero-count { display: inline-block; margin-top: 8px; padding: 3px 16px; border: var(--e-thin); border-radius: 999px; background: var(--e-yellow); color: var(--e-on); font-size: 15px; }
+.hero-count b { font-size: 22px; margin: 0 4px; }
+
+/* 每日行程：時間軸、必去標籤 */
+[data-style="ehon"] .day.today { box-shadow: 0 0 0 4px var(--e-yellow); }
+[data-style="ehon"] .day-head { font-size: 17px; }
+[data-style="ehon"] .sched-time { color: var(--ink); }
+[data-style="ehon"] .day .sched-row:not(.sched-pin) { position: relative; padding-left: 20px; border-bottom: 0; }
+[data-style="ehon"] .day .sched-row:not(.sched-pin)::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; border-left: 3px dotted var(--e-stroke); }
+[data-style="ehon"] .day .sched-row:not(.sched-pin)::after { content: ""; position: absolute; left: 0; top: 50%; width: 13px; height: 13px; margin-top: -6.5px; border-radius: 50%; background: var(--e-water); border: var(--e-thin); box-sizing: border-box; }
+[data-style="ehon"] .sched-row .star { display: none; }
+[data-style="ehon"] .must-tag { display: inline-block; margin-right: 5px; padding: 0 8px; border-radius: 999px; background: var(--e-coral); color: var(--e-on); box-shadow: inset 0 0 0 1.5px var(--e-stroke); font-size: 12px; line-height: 20px; vertical-align: 1px; }
+
+/* 動畫：插圖輕輕動、切換日期彈跳；系統設定「減少動態效果」時全部停止 */
+@keyframes e-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-3px) rotate(-1.5deg); } }
+@keyframes e-drift { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(10px); } }
+@keyframes e-wave { from { transform: translateX(0); } to { transform: translateX(40px); } }
+@keyframes e-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes e-pop { 0% { transform: translateY(16px) scale(.97); opacity: 0; } 60% { transform: translateY(-5px) scale(1.01); opacity: 1; } 100% { transform: none; } }
+@keyframes e-jump { 0% { transform: none; } 40% { transform: translateY(-4px) scale(1.1); } 100% { transform: none; } }
+.hero-art .a-boat { animation: e-bob 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+.hero-art .a-cloud { animation: e-drift 9s ease-in-out infinite; }
+.hero-art .a-cloud2 { animation: e-drift 12s ease-in-out infinite reverse; }
+.hero-art .a-wave { animation: e-wave 5s linear infinite; }
+.hero-art .a-sun { animation: e-breathe 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+[data-style="ehon"] .day.pop { animation: e-pop .5s cubic-bezier(.34, 1.56, .64, 1) both; }
+[data-style="ehon"] .day-tabs.pop .chip.on { animation: e-jump .4s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .hero-art *, .day.pop, .day-tabs.pop .chip.on { animation: none !important; }
+}
