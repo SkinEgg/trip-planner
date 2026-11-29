@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.11.29a";
+  const APP_VERSION = "2026.11.29b";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -1179,6 +1179,34 @@
       }).join("")}
     </details>`;
   }
+  // 目標清單的點擊（2026-11-29 起在工具分頁）；有處理就回傳 true
+  function goalClick(e) {
+    if (e.target.closest("[data-goals] > summary")) { state.goalsOpen = !e.target.closest("[data-goals]").open; return true; }
+    const gs = !e.target.closest("[data-gall]") && e.target.closest(".goal-grp > summary");
+    if (gs) {
+      const name = gs.parentElement.dataset.ggrp;
+      if (gs.parentElement.open) goalGrpOpen.delete(name); else goalGrpOpen.add(name);
+      return true;
+    }
+    const gd = e.target.closest("[data-gdone]");
+    if (gd) {
+      const row = gd.closest("[data-id]"), it = getItem(row.dataset.id);
+      const g = it && L_.goalList(it).find(x => x.name === gd.dataset.gdone);
+      if (g) { setGoalDone(it.id, g.name, !g.done); toast(g.done ? "已取消完成" : "🎯 完成：" + g.name); }
+      return true;
+    }
+    const ga = e.target.closest("[data-gall]");
+    if (ga) {
+      e.preventDefault();   // 按鈕在 summary 裡，不要順便展開／收合
+      const gr = goalGroups().find(x => x.name === ga.dataset.gall); if (!gr) return true;
+      const done = gr.done !== gr.rows.length;
+      gr.rows.forEach(r => setGoalDone(r.it.id, gr.name, done));
+      toast(done ? "🎯 整組完成：" + gr.name : "已取消完成：" + gr.name);
+      return true;
+    }
+    const gi = e.target.closest(".goal-item"); if (gi) { openDetail(gi.dataset.id); return true; }
+    return false;
+  }
   function setGoalDone(id, name, done) {
     const it = getItem(id); if (!it) return;
     const goals = L_.goalList(it).map(g => {
@@ -1351,7 +1379,6 @@
       </div>` : "";
     $("#scheduleView").innerHTML = `${heroHtml()}${baseHtml()}
       <div class="panel now-card"><h3>現在</h3><div id="nowCard">${nowHtml()}</div></div>
-      ${goalsHtml()}
       <div class="sched-tools">
         <button class="btn" data-s="add">＋ 新增行程</button>
         <button class="btn" data-s="ics">📅 匯出到行事曆</button>
@@ -1391,30 +1418,6 @@
       if (next !== schedDay) { schedDay = next; schedPop = true; renderSchedule(); }
       return;
     }
-    if (e.target.closest("[data-goals] > summary")) { state.goalsOpen = !e.target.closest("[data-goals]").open; return; }
-    const gs = !e.target.closest("[data-gall]") && e.target.closest(".goal-grp > summary");
-    if (gs) {
-      const name = gs.parentElement.dataset.ggrp;
-      if (gs.parentElement.open) goalGrpOpen.delete(name); else goalGrpOpen.add(name);
-      return;
-    }
-    const gd = e.target.closest("[data-gdone]");
-    if (gd) {
-      const row = gd.closest("[data-id]"), it = getItem(row.dataset.id);
-      const g = it && L_.goalList(it).find(x => x.name === gd.dataset.gdone);
-      if (g) { setGoalDone(it.id, g.name, !g.done); toast(g.done ? "已取消完成" : "🎯 完成：" + g.name); }
-      return;
-    }
-    const ga = e.target.closest("[data-gall]");
-    if (ga) {
-      e.preventDefault();   // 按鈕在 summary 裡，不要順便展開／收合
-      const gr = goalGroups().find(x => x.name === ga.dataset.gall); if (!gr) return;
-      const done = gr.done !== gr.rows.length;
-      gr.rows.forEach(r => setGoalDone(r.it.id, gr.name, done));
-      toast(done ? "🎯 整組完成：" + gr.name : "已取消完成：" + gr.name);
-      return;
-    }
-    const gi = e.target.closest(".goal-item"); if (gi) { openDetail(gi.dataset.id); return; }
     if (e.target.closest("[data-torec]")) { switchTab("rec"); return; }
     const tl = e.target.closest("[data-tool]"); if (tl) { openTool(tl.dataset.tool); return; }
     const row = e.target.closest("[data-sid]"); if (row) { openSchedEdit(row.dataset.sid); return; }
@@ -1555,12 +1558,14 @@
     const open = state.toolOpen || {};
     $("#toolsView").innerHTML = `
       <div class="tools-head"><h2>🧰 旅遊工具清單</h2><button class="btn" data-t="add">＋ 新增工具</button></div>
-      <p class="small">旅遊會用到的 App、網站與說明，所有旅程共用。</p>
+      <p class="small">旅遊會用到的 App、網站、說明和勾選清單，所有旅程共用（🎯 目標清單只列目前旅程）。</p>
+      ${goalsHtml()}
       ${list.length ? list.map(t => `<details class="panel tool-card" data-tid="${esc(t.id)}" ${open[t.id] ? "open" : ""}>
         <summary>
           <div class="tool-title">${esc(t.title || "（未命名）")}</div>
-          <div class="tool-meta">${[t.category, t.country].filter(Boolean).map(x => `<span class="badge b-tool">${esc(x)}</span>`).join(" ")}${t.checked ? `<span class="small">查證 ${esc(t.checked)}</span>` : ""}</div>
+          <div class="tool-meta">${[t.category, t.country].filter(Boolean).map(x => `<span class="badge b-tool">${esc(x)}</span>`).join(" ")}${clCount(t)}${t.checked ? `<span class="small">查證 ${esc(t.checked)}</span>` : ""}</div>
         </summary>
+        ${checklistHtml(t)}
         ${(t.links || []).length ? `<div class="tool-links">${t.links.map(l => `<a class="btn tool-link" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label || l.url)} ↗</a>`).join("")}</div>` : ""}
         ${toolImagesHtml(t)}
         ${Array.isArray(t.tree) && t.tree.length ? `<div class="tool-tree">
@@ -1580,6 +1585,47 @@
       });
     });
   }
+  /* 工具的勾選清單（checklist 欄位）：[{ t: 項目, g: 分組（可空）, done: true }]，例：出發前清單、行李清單 */
+  const clList = t => Array.isArray(t.checklist) ? t.checklist.filter(x => x && x.t) : [];
+  function clCount(t) {
+    const list = clList(t); if (!list.length) return "";
+    const done = list.filter(x => x.done).length;
+    return `<span class="badge ${done === list.length ? "b-done" : "b-tool"}">☑ ${done}/${list.length}</span>`;
+  }
+  function checklistHtml(t) {
+    const list = clList(t); if (!list.length) return "";
+    const done = list.filter(x => x.done).length;
+    const groups = new Map();
+    t.checklist.forEach((x, i) => { if (!x || !x.t) return; const g = x.g || ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push({ x, i }); });
+    return `<div class="checklist">
+      <div class="cl-progress"><div class="cl-bar"><span style="width:${Math.round(done / list.length * 100)}%"></span></div>
+        <span class="small">${done}/${list.length}</span><button class="link-btn" data-clreset ${done ? "" : "disabled"}>全部取消勾選</button></div>
+      ${[...groups].map(([g, rows]) => `${g ? `<div class="cl-group">${esc(g)}<small>${rows.filter(r => r.x.done).length}/${rows.length}</small></div>` : ""}
+        ${rows.map(({ x, i }) => `<label class="cl-item ${x.done ? "done" : ""}"><input type="checkbox" data-cli="${i}" ${x.done ? "checked" : ""}><span>${linkify(x.t)}</span></label>`).join("")}`).join("")}
+      <form class="cl-add" data-cladd><input name="item" placeholder="新增項目…" autocomplete="off" enterkeyhint="done"><button class="btn" type="submit">＋</button></form>
+    </div>`;
+  }
+  // 編輯：每行一項；「## 名稱」開始一組；已勾選的項目（同組同名）保留勾選
+  function clToText(list) {
+    let g = null;
+    return (list || []).filter(x => x && x.t).map(x => ((x.g || "") !== g ? ((g = x.g || "") ? "## " + g + "\n" : "") : "") + x.t).join("\n");
+  }
+  function textToCl(text, old) {
+    const was = new Set((old || []).filter(x => x && x.done).map(x => (x.g || "") + "\u0000" + x.t));
+    let g = "";
+    return text.split(/\r?\n/).map(s => s.trim()).filter(Boolean).flatMap(s => {
+      if (/^##\s*/.test(s)) { g = s.replace(/^##\s*/, ""); return []; }
+      const o = { t: s }; if (g) o.g = g; if (was.has(g + "\u0000" + s)) o.done = true;
+      return [o];
+    });
+  }
+  function patchChecklist(id, fn) {
+    const t = window.Store.tools().find(x => x.id === id); if (!t) return;
+    const list = (Array.isArray(t.checklist) ? t.checklist : []).map(x => Object.assign({}, x));
+    fn(list);
+    window.Store.patchTool(id, { checklist: list });
+  }
+
   // 工具的圖片（images 欄位）：[{ storage: 私人空間路徑 或 url: 網址, caption }]，整張顯示不裁切
   function toolImagesHtml(t) {
     const imgs = (Array.isArray(t.images) ? t.images : []).filter(p => p && (p.url || p.storage));
@@ -1588,7 +1634,26 @@
       <a ${p.url ? `href="${esc(p.url)}"` : ""} target="_blank" rel="noopener"><img ${p.url ? `src="${esc(p.url)}"` : `data-storage="${esc(p.storage)}"`} alt="${esc(p.caption || t.title || "")}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('figure').remove()"></a>
       ${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}</figure>`).join("")}</div>`;
   }
+  $("#toolsView").addEventListener("change", e => {
+    const cb = e.target.closest("[data-cli]"); if (!cb) return;
+    const id = cb.closest("[data-tid]").dataset.tid, i = +cb.dataset.cli, on = cb.checked;
+    patchChecklist(id, list => { if (!list[i]) return; if (on) list[i].done = true; else delete list[i].done; });
+  });
+  $("#toolsView").addEventListener("submit", e => {
+    const f = e.target.closest("[data-cladd]"); if (!f) return;
+    e.preventDefault();
+    const text = f.item.value.trim(); if (!text) return;
+    patchChecklist(f.closest("[data-tid]").dataset.tid, list => list.push({ t: text, g: "自己加的" }));
+    toast("已新增：" + text);
+  });
   $("#toolsView").addEventListener("click", e => {
+    if (e.target.closest("[data-go]")) return;
+    if (goalClick(e)) return;
+    const cr = e.target.closest("[data-clreset]");
+    if (cr) {
+      if (confirm("把這份清單全部取消勾選？（下一趟旅行再用一次）")) patchChecklist(cr.closest("[data-tid]").dataset.tid, list => list.forEach(x => delete x.done));
+      return;
+    }
     // 樹狀節點：click 先於 details 切換，所以 open 還是切換前的狀態
     const ts = e.target.closest(".tnode > summary");
     if (ts && !e.target.closest("a")) {
@@ -1627,6 +1692,7 @@
         <div class="field"><label>國家（可空）</label><input name="country" value="${esc(t && t.country || "")}" placeholder="例：日本"></div>
         <div class="field"><label>下載／網站連結（每行一個：名稱｜網址）</label><textarea name="links" rows="5" placeholder="Global Blue（iPhone）｜https://apps.apple.com/...">${esc(linksToText(t && t.links))}</textarea></div>
         <div class="field"><label>內文</label><textarea name="content" rows="10">${esc(t && t.content || "")}</textarea></div>
+        <div class="field"><label>勾選清單（可空；每行一項，「## 名稱」開始一組）</label><textarea name="checklist" rows="8" placeholder="## 證件&#10;護照&#10;## 電子產品&#10;行動電源">${esc(clToText(t && t.checklist))}</textarea></div>
         <div class="field"><label>來源（可空）</label><input name="source" value="${esc(t && t.source || "")}"></div>
         <div class="field"><label>來源網址（可空）</label><input name="source_url" type="url" value="${esc(t && t.source_url || "")}"></div>
         <div class="sheet-foot">
@@ -1648,6 +1714,9 @@
     const f = e.target;
     const v = { title: f.title.value.trim(), category: f.category.value.trim(), country: f.country.value.trim(),
       links: textToLinks(f.links.value), content: f.content.value.trim(), source: f.source.value.trim(), source_url: f.source_url.value.trim() };
+    const old = editingTool ? (window.Store.tools().find(x => x.id === editingTool) || {}).checklist : null;
+    const cl = textToCl(f.checklist.value, old);
+    if (cl.length || (Array.isArray(old) && old.length)) v.checklist = cl;
     if (!v.title) { alert("請填名稱"); return; }
     if (editingTool) window.Store.patchTool(editingTool, v); else window.Store.addTool(v);
     closeOverlay(); toast("已儲存");
