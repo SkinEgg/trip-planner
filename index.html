@@ -14,12 +14,15 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="旅行決策">
 <script>
-  // 外觀：在畫面出現前先套用，避免閃一下別的顏色（auto＝跟隨系統、light、dark、ehon＝繪本）
+  // 外觀：在畫面出現前先套用，避免閃一下別的顏色
+  // 風格 tripapp.style：ehon＝繪本（預設）、classic＝經典；明暗 tripapp.theme：auto＝跟隨系統、light、dark
   (function () {
-    var t = "auto";
-    try { t = JSON.parse(localStorage.getItem("tripapp.theme")) || "auto"; } catch (e) { }
-    if (t === "light" || t === "dark" || t === "ehon") document.documentElement.setAttribute("data-theme", t);
-    if (t === "ehon") document.write('<link rel="stylesheet" id="ehonFont" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">');
+    var s = "ehon", t = "auto", root = document.documentElement;
+    try { s = JSON.parse(localStorage.getItem("tripapp.style")) || "ehon"; t = JSON.parse(localStorage.getItem("tripapp.theme")) || "auto"; } catch (e) { }
+    if (s !== "classic") s = "ehon";
+    root.setAttribute("data-style", s);
+    if (t === "light" || t === "dark") root.setAttribute("data-theme", t);
+    if (s === "ehon") document.write('<link rel="stylesheet" id="ehonFont" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">');
   })();
 </script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">

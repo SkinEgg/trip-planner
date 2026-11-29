@@ -61,6 +61,26 @@
   const pad2 = n => String(n).padStart(2, "0");
   const ymd = d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   const hm = d => pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  // 不是今天的時間前面加日期（例：3/7 07:35）
+  const whenHm = d => (ymd(d) === ymd(new Date()) ? "" : (d.getMonth() + 1) + "/" + d.getDate() + " ") + hm(d);
+  // 從 a 到 b 隔了幾個「日曆月」，剩下的毫秒數
+  function monthsBetween(a, b) {
+    // 加 n 個月；月底超出時停在該月最後一天（例：11/29 加 3 個月＝2/28）
+    const add = n => { const d = new Date(a); d.setMonth(d.getMonth() + n); if (d.getDate() !== a.getDate()) d.setDate(0); return d; };
+    let m = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+    if (m > 0 && add(m) > b) m--;
+    return { months: Math.max(0, m), rest: b - add(Math.max(0, m)) };
+  }
+  // 時間長度，最大單位到「月」：45 分、2 小時 10 分、3 天 5 小時、12 天、3 個月 7 天
+  function durText(from, to) {
+    const min = Math.max(0, Math.round((to - from) / 60000));
+    if (min < 60) return min + " 分";
+    if (min < 1440) return Math.floor(min / 60) + " 小時" + (min % 60 ? " " + (min % 60) + " 分" : "");
+    const { months, rest } = monthsBetween(new Date(from), new Date(to));
+    const days = Math.floor(rest / 86400000), hrs = Math.floor(rest % 86400000 / 3600000);
+    if (months > 0) return months + " 個月" + (days ? " " + days + " 天" : "");
+    return days + " 天" + (days < 3 && hrs ? " " + hrs + " 小時" : "");
+  }
   const fileName = (what, ext) => `${tripCfg().name.replace(/[\/\s]/g, "_")}_${what}_${ymd(new Date())}.${ext}`;
 
   // 存檔：手機用系統分享（可存到檔案或傳給別的 App），電腦直接下載
@@ -1070,7 +1090,7 @@
     const travelTxt = nx.travel != null ? `估計交通 ${nx.travel} 分（從${nx.fromLabel}）` : "交通時間未知，先抓 30 分";
     bar.hidden = false;
     bar.classList.toggle("urgent", urgent);
-    bar.innerHTML = `<b>⏰ ${esc(nx.item.start)} ${esc(schedName(nx.item))}</b><span>${urgent ? "該出發了！" : `建議 ${hm(nx.leaveAt)} 出發（還有 ${mins} 分）`}・${esc(travelTxt)}</span>`;
+    bar.innerHTML = `<b>⏰ ${esc(nx.item.start)} ${esc(schedName(nx.item))}</b><span>${urgent ? "該出發了！" : `建議 ${hm(nx.leaveAt)} 出發（還有 ${durText(now, nx.leaveAt)}）`}・${esc(travelTxt)}</span>`;
     if (urgent && remindOn()) notifyOnce(nx);
   }
   function notifyOnce(nx) {
@@ -1105,11 +1125,11 @@
     if (cur) html += `<p>📍 <b>現在：${esc(schedName(cur))}</b>${cur.end ? `（到 ${esc(cur.end)}）` : ""}</p>`;
     if (nx) {
       const p = nx.place;
-      html += `<p>⏭ 下一個：<b>${esc(nx.item.start)} ${esc(schedName(nx.item))}</b>　建議 <b>${hm(nx.leaveAt)}</b> 出發
+      html += `<p>⏭ 下一個：<b>${esc(nx.item.start)} ${esc(schedName(nx.item))}</b>　建議 <b>${whenHm(nx.leaveAt)}</b> 出發
         <span class="small">（${nx.travel != null ? `估計交通 ${nx.travel} 分，從${esc(nx.fromLabel)}` : "交通時間未知，先抓 30 分"}）</span>
         ${p ? `<a class="link-btn" href="${esc(L_.navUrl(p))}" target="_blank" rel="noopener">🧭 導航</a>` : ""}</p>`;
     }
-    if (free) html += `<p class="free-q">${nx ? `離下個行程出發還有 ${Math.round((nx.leaveAt - now) / 60000)} 分。` : "現在沒有排程。"}
+    if (free) html += `<p class="free-q">${nx ? `離下個行程出發還有 ${durText(now, nx.leaveAt)}。` : "現在沒有排程。"}
       <button class="link-btn" data-torec>✨ 看附近推薦</button></p>`;
     return html || `<p class="small">還沒有排程。</p>`;
   }
@@ -1209,7 +1229,7 @@
     const now = new Date(), cur = currentPlan(now), nx = nextPlan(now);
     let head = "";
     if (cur) head += `<p>📍 現在：<b>${esc(schedName(cur))}</b>${cur.end ? `（到 ${esc(cur.end)}）` : ""}</p>`;
-    if (nx && nx.leaveAt - now < 12 * 3600000) head += `<p>⏭ 下一個：<b>${esc(nx.item.start)} ${esc(schedName(nx.item))}</b>，建議 <b>${hm(nx.leaveAt)}</b> 出發（還有 ${Math.max(0, Math.round((nx.leaveAt - now) / 60000))} 分）</p>`;
+    if (nx && nx.leaveAt - now < 12 * 3600000) head += `<p>⏭ 下一個：<b>${esc(nx.item.start)} ${esc(schedName(nx.item))}</b>，建議 <b>${whenHm(nx.leaveAt)}</b> 出發（還有 ${durText(now, nx.leaveAt)}）</p>`;
     const loc = state.me ? `📍 依目前位置（${hm(new Date(lastFix))} 更新）`
       : recLocErr ? "⚠️ 拿不到位置，請在瀏覽器允許定位" : "取得位置中…";
     head += `<p class="small">${loc} <button class="link-btn" data-relocate>更新位置</button></p>`;
@@ -1256,10 +1276,13 @@
   /* 繪本外觀：行程分頁最上方的插圖＋出發倒數（其他外觀用 CSS 隱藏） */
   // 海浪一段 40 單位重複，往右平移 40 就能無縫循環
   const WAVE = "M-80 102" + " q10 -7 20 0 t20 0".repeat(24) + " V150 H-80Z";
+  // 星星：只在深色時顯示（CSS 的 --e-night）
+  const HERO_STARS = `<g class="e-stars" fill="#F6D27A" stroke="none">${[[22, 18], [104, 26], [150, 14], [182, 44], [246, 20], [338, 66], [128, 58]]
+    .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 1.8 : 2.6}"/>`).join("")}</g>`;
   const HERO_ART = {
     // 瀬戸內：海上鳥居、小島、渡輪
     setouchi: `<svg class="hero-art" viewBox="0 0 360 140" aria-hidden="true"><g stroke="#3E3A39" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-      <circle class="a-sun" cx="304" cy="36" r="17" fill="#F6D27A"/>
+      ${HERO_STARS}<circle class="a-sun" cx="304" cy="36" r="17" fill="#F6D27A"/>
       <path class="a-cloud" d="M34 44a11 11 0 0 1 20-6a9 9 0 0 1 16 5a8 8 0 0 1-2 16H38a8 8 0 0 1-4-15z" fill="#fff"/>
       <path class="a-cloud2" d="M200 30a9 9 0 0 1 16-4a7 7 0 0 1 13 4a6 6 0 0 1-1 12h-26a6 6 0 0 1-2-12z" fill="#fff"/>
       <path d="M150 104Q186 52 224 104Z" fill="#B9DAA5"/>
@@ -1280,7 +1303,7 @@
       </g></g></svg>`,
     // 其他目的地：山、太陽、小火車
     default: `<svg class="hero-art" viewBox="0 0 360 140" aria-hidden="true"><g stroke="#3E3A39" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-      <circle class="a-sun" cx="300" cy="38" r="17" fill="#F6D27A"/>
+      ${HERO_STARS}<circle class="a-sun" cx="300" cy="38" r="17" fill="#F6D27A"/>
       <path class="a-cloud" d="M40 40a11 11 0 0 1 20-6a9 9 0 0 1 16 5a8 8 0 0 1-2 16H44a8 8 0 0 1-4-15z" fill="#fff"/>
       <path d="M-10 112L70 46L150 112Z" fill="#B9DAA5"/>
       <path d="M100 112L182 34L264 112Z" fill="#A8D3E6"/>
@@ -1298,7 +1321,11 @@
     const day = s => new Date(s + "T00:00:00");
     const now = day(ymd(new Date())), start = day(t.start_date), end = t.end_date ? day(t.end_date) : start;
     const diff = Math.round((start - now) / 86400000), total = Math.round((end - start) / 86400000) + 1;
-    if (diff > 0) return `距離出發還有<b>${diff}</b>天`;
+    if (diff > 0) {
+      // 最大單位到「月」：3 個月 7 天；不到一個月就只寫天
+      const { months, rest } = monthsBetween(now, start), days = Math.round(rest / 86400000);
+      return "距離出發還有" + (months ? `<b>${months}</b>個月` : "") + (days || !months ? `<b>${days}</b>天` : "");
+    }
     if (diff === 0) return "今天出發！";
     if (now <= end) return `旅程第<b>${Math.round((now - start) / 86400000) + 1}</b>天（共 ${total} 天）`;
     return "旅程已結束";
@@ -1637,23 +1664,32 @@
   }
   function isStandalone() { return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
 
-  /* 外觀：auto＝跟隨系統（淺色／深色）、light、dark、ehon＝繪本（只有淺色）。只存在這台裝置 */
-  const THEMES = [["auto", "跟隨系統"], ["light", "淺色"], ["dark", "深色"], ["ehon", "繪本"]];
+  /* 外觀，只存在這台裝置。兩個設定：
+     風格 tripapp.style：ehon＝繪本（預設）、classic＝經典
+     明暗 tripapp.theme：auto＝跟隨系統、light、dark
+     index.html 開頭有同樣的判斷，畫面出現前先套用 */
+  const STYLES = [["ehon", "繪本"], ["classic", "經典"]];
+  const MODES = [["auto", "跟隨系統"], ["light", "淺色"], ["dark", "深色"]];
   const EHON_FONT = "https://fonts.googleapis.com/css2?family=Huninn&display=swap";
-  function themeNow() { const t = LS.get("tripapp.theme", "auto"); return THEMES.some(x => x[0] === t) ? t : "auto"; }
-  function applyTheme(t) {
-    const root = document.documentElement;
-    if (t === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", t);
-    if (t === "ehon" && !document.getElementById("ehonFont")) {
+  function styleNow() { return LS.get("tripapp.style", "ehon") === "classic" ? "classic" : "ehon"; }
+  function modeNow() { const t = LS.get("tripapp.theme", "auto"); return t === "light" || t === "dark" ? t : "auto"; }
+  const darkMq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function applyTheme() {
+    const root = document.documentElement, style = styleNow(), mode = modeNow();
+    root.setAttribute("data-style", style);
+    if (mode === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", mode);
+    if (style === "ehon" && !document.getElementById("ehonFont")) {
       const l = document.createElement("link");
       l.rel = "stylesheet"; l.id = "ehonFont"; l.href = EHON_FONT;
       document.head.appendChild(l);
     }
     // 手機狀態列顏色跟著外觀
+    const dark = mode === "dark" || (mode === "auto" && darkMq && darkMq.matches);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = t === "ehon" ? "#FFFCF6" : "#b3433f";
+    if (meta) meta.content = style === "ehon" ? (dark ? "#24211F" : "#FFFCF6") : "#b3433f";
   }
-  applyTheme(themeNow());
+  applyTheme();
+  if (darkMq && darkMq.addEventListener) darkMq.addEventListener("change", applyTheme);
 
   function renderMore() {
     const S = window.Store;
@@ -1689,8 +1725,11 @@
       </div>
       <div class="panel">
         <h3>外觀</h3>
-        <div class="chips">${THEMES.map(([v, label]) => `<button class="chip ${themeNow() === v ? "on" : ""}" data-m="theme" data-v="${v}">${label}</button>`).join("")}</div>
-        <p class="small">繪本：和紙白底、粗線框、手繪插圖（只有淺色）。只存在這台裝置。</p>
+        <div class="f-title">風格</div>
+        <div class="chips">${STYLES.map(([v, label]) => `<button class="chip ${styleNow() === v ? "on" : ""}" data-m="style" data-v="${v}">${label}</button>`).join("")}</div>
+        <div class="f-title theme-gap">明暗</div>
+        <div class="chips">${MODES.map(([v, label]) => `<button class="chip ${modeNow() === v ? "on" : ""}" data-m="theme" data-v="${v}">${label}</button>`).join("")}</div>
+        <p class="small">繪本：粗線框、圓角、手繪插圖；經典：原本的樣子。只存在這台裝置。</p>
       </div>
       <div class="panel">
         <h3>安裝到手機主畫面</h3>
@@ -1707,7 +1746,7 @@
     if (m === "refresh") { await window.Store.refresh(); toast("已重新同步"); }
     if (m === "logout") { if (confirm("確定要登出？")) await window.Store.signOut(); }
     if (m === "install" && installEvt) { installEvt.prompt(); installEvt = null; }
-    if (m === "theme") { LS.set("tripapp.theme", b.dataset.v); applyTheme(b.dataset.v); renderMore(); }
+    if (m === "style" || m === "theme") { LS.set("tripapp." + m, b.dataset.v); applyTheme(); renderMore(); }
     if (m === "trips") openTrips();
     if (m === "pick") openPicker();
     if (m === "add") addItem();
