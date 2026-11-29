@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.11.27a";
+  const APP_VERSION = "2026.11.29a";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -1253,10 +1253,76 @@
     }, 80);
   }
 
+  /* 繪本外觀：行程分頁最上方的插圖＋出發倒數（其他外觀用 CSS 隱藏） */
+  // 海浪一段 40 單位重複，往右平移 40 就能無縫循環
+  const WAVE = "M-80 102" + " q10 -7 20 0 t20 0".repeat(24) + " V150 H-80Z";
+  const HERO_ART = {
+    // 瀬戸內：海上鳥居、小島、渡輪
+    setouchi: `<svg class="hero-art" viewBox="0 0 360 140" aria-hidden="true"><g stroke="#3E3A39" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+      <circle class="a-sun" cx="304" cy="36" r="17" fill="#F6D27A"/>
+      <path class="a-cloud" d="M34 44a11 11 0 0 1 20-6a9 9 0 0 1 16 5a8 8 0 0 1-2 16H38a8 8 0 0 1-4-15z" fill="#fff"/>
+      <path class="a-cloud2" d="M200 30a9 9 0 0 1 16-4a7 7 0 0 1 13 4a6 6 0 0 1-1 12h-26a6 6 0 0 1-2-12z" fill="#fff"/>
+      <path d="M150 104Q186 52 224 104Z" fill="#B9DAA5"/>
+      <path d="M200 104Q246 68 292 104Z" fill="#B9DAA5"/>
+      <path d="M178 74q4 6 0 12M246 84q3 5 0 10" fill="none"/>
+      <g class="a-wave"><path d="${WAVE}" fill="#A8D3E6"/></g>
+      <g fill="#F2A497">
+        <rect x="56" y="60" width="9" height="56" rx="2"/><rect x="99" y="60" width="9" height="56" rx="2"/>
+        <rect x="48" y="72" width="68" height="7" rx="2"/>
+        <rect x="77" y="60" width="10" height="12"/>
+        <path d="M38 51Q82 42 126 51L124 61Q82 54 40 61Z"/>
+      </g>
+      <g class="a-boat">
+        <path d="M244 104h72l-9 15h-56z" fill="#fff"/>
+        <rect x="258" y="89" width="38" height="15" rx="3" fill="#F2A497"/>
+        <rect x="282" y="77" width="9" height="12" fill="#F6D27A"/>
+        <circle cx="267" cy="96" r="2.5" fill="#fff"/><circle cx="277" cy="96" r="2.5" fill="#fff"/>
+      </g></g></svg>`,
+    // 其他目的地：山、太陽、小火車
+    default: `<svg class="hero-art" viewBox="0 0 360 140" aria-hidden="true"><g stroke="#3E3A39" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+      <circle class="a-sun" cx="300" cy="38" r="17" fill="#F6D27A"/>
+      <path class="a-cloud" d="M40 40a11 11 0 0 1 20-6a9 9 0 0 1 16 5a8 8 0 0 1-2 16H44a8 8 0 0 1-4-15z" fill="#fff"/>
+      <path d="M-10 112L70 46L150 112Z" fill="#B9DAA5"/>
+      <path d="M100 112L182 34L264 112Z" fill="#A8D3E6"/>
+      <path d="M162 53l20-19l20 19l-10 6l-10-7l-10 7z" fill="#fff"/>
+      <path d="M0 118H360" fill="none"/>
+      <g class="a-boat">
+        <rect x="196" y="88" width="104" height="24" rx="8" fill="#F2A497"/>
+        <rect x="206" y="94" width="16" height="10" rx="2" fill="#fff"/><rect x="230" y="94" width="16" height="10" rx="2" fill="#fff"/><rect x="254" y="94" width="16" height="10" rx="2" fill="#fff"/>
+        <circle cx="216" cy="116" r="5" fill="#F6D27A"/><circle cx="280" cy="116" r="5" fill="#F6D27A"/>
+      </g></g></svg>`
+  };
+  function heroScene(t) { return /岡山|広島|廣島|尾道|宮島|倉敷|瀬戸内|瀨戶內|四国|四國/.test((t.dest || "") + (t.name || "")) ? "setouchi" : "default"; }
+  function countdownHtml(t) {
+    if (!t.start_date) return "";
+    const day = s => new Date(s + "T00:00:00");
+    const now = day(ymd(new Date())), start = day(t.start_date), end = t.end_date ? day(t.end_date) : start;
+    const diff = Math.round((start - now) / 86400000), total = Math.round((end - start) / 86400000) + 1;
+    if (diff > 0) return `距離出發還有<b>${diff}</b>天`;
+    if (diff === 0) return "今天出發！";
+    if (now <= end) return `旅程第<b>${Math.round((now - start) / 86400000) + 1}</b>天（共 ${total} 天）`;
+    return "旅程已結束";
+  }
+  function heroHtml() {
+    const t = tripCfg(), cd = countdownHtml(t);
+    const dates = t.start_date ? dayLabel(t.start_date) + (t.end_date && t.end_date !== t.start_date ? " – " + dayLabel(t.end_date) : "") : "";
+    return `<div class="hero">${HERO_ART[heroScene(t)]}
+      <div class="hero-text"><h2>${esc(t.name || "")}</h2>${dates ? `<div class="hero-dates">${esc(dates)}</div>` : ""}${cd ? `<div class="hero-count">${cd}</div>` : ""}</div></div>`;
+  }
+
+  // 行程分頁的日期切換：null＝全部日期
+  let schedDay = null, schedPop = false;
   function renderSchedule() {
-    const days = tripDays();
+    const allDays = tripDays();
+    if (schedDay && !allDays.includes(schedDay)) schedDay = null;
+    const days = schedDay ? [schedDay] : allDays;
     const today = ymd(new Date());
-    $("#scheduleView").innerHTML = `${baseHtml()}
+    const pop = schedPop; schedPop = false;
+    const dayTabs = allDays.length > 1 ? `<div class="day-tabs${pop ? " pop" : ""}" role="tablist" aria-label="切換日期">
+        <button class="chip ${schedDay ? "" : "on"}" data-day="" role="tab" aria-selected="${!schedDay}">全部</button>
+        ${allDays.map(d => `<button class="chip ${d === schedDay ? "on" : ""}" data-day="${d}" role="tab" aria-selected="${d === schedDay}">${esc(dayLabel(d))}${d === today ? " ・今天" : ""}</button>`).join("")}
+      </div>` : "";
+    $("#scheduleView").innerHTML = `${heroHtml()}${baseHtml()}
       <div class="panel now-card"><h3>現在</h3><div id="nowCard">${nowHtml()}</div></div>
       ${goalsHtml()}
       <div class="sched-tools">
@@ -1265,8 +1331,9 @@
         <button class="btn ${remindOn() ? "must-on" : ""}" data-s="remind">${remindOn() ? "🔔 提醒：開" : "🔕 提醒：關"}</button>
       </div>
       <p class="small">排程草案：可以隨時改。提醒只在 App 開著時有效；要在背景也收到提醒，請「匯出到行事曆」。</p>
+      ${dayTabs}
       ${days.length ? days.map(date => `
-        <div class="day ${date === today ? "today" : ""}">
+        <div class="day ${date === today ? "today" : ""}${pop ? " pop" : ""}">
           <div class="day-head">${dayLabel(date)}${date === today ? '<span class="badge b-must">今天</span>' : ""}</div>
           ${daySorted(date).filter(s => s.pin).map(s => `<div class="sched-row sched-pin" data-sid="${esc(s.id)}">
               <div class="sched-time">📌</div>
@@ -1281,7 +1348,7 @@
             const sub = [where, tzNote, s.note || ""].filter(Boolean).map(esc).join(" · ");
             return `<div class="sched-row" data-sid="${esc(s.id)}">
               <div class="sched-time">${s.start ? esc(s.start) + (s.end ? `<small>–${esc(s.end)}</small>` : "") : "<small>時間未定</small>"}</div>
-              <div class="card-main"><div class="card-name">${p && p.must_go ? '<span class="star">★</span>' : ""}${esc(schedName(s))}</div>
+              <div class="card-main"><div class="card-name">${p && p.must_go ? '<span class="star">★</span><span class="must-tag">必去</span>' : ""}${esc(schedName(s))}</div>
                 ${sub ? `<div class="card-sub">${sub}</div>` : ""}
                 ${s.url ? `<a class="sched-link" href="${esc(s.url)}" target="_blank" rel="noopener" data-go>🔗 打開連結</a>` : ""}${schedToolHtml(s)}</div>
               ${go ? `<a class="go-btn" href="${esc(L_.navUrl(go))}" target="_blank" rel="noopener" title="導航" data-go>🧭</a>` : ""}
@@ -1291,6 +1358,12 @@
   }
   $("#scheduleView").addEventListener("click", async e => {
     if (e.target.closest("[data-go]")) return;
+    const dt = e.target.closest("[data-day]");
+    if (dt) {
+      const next = dt.dataset.day || null;
+      if (next !== schedDay) { schedDay = next; schedPop = true; renderSchedule(); }
+      return;
+    }
     if (e.target.closest("[data-goals] > summary")) { state.goalsOpen = !e.target.closest("[data-goals]").open; return; }
     const gs = !e.target.closest("[data-gall]") && e.target.closest(".goal-grp > summary");
     if (gs) {
@@ -1564,6 +1637,24 @@
   }
   function isStandalone() { return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
 
+  /* 外觀：auto＝跟隨系統（淺色／深色）、light、dark、ehon＝繪本（只有淺色）。只存在這台裝置 */
+  const THEMES = [["auto", "跟隨系統"], ["light", "淺色"], ["dark", "深色"], ["ehon", "繪本"]];
+  const EHON_FONT = "https://fonts.googleapis.com/css2?family=Huninn&display=swap";
+  function themeNow() { const t = LS.get("tripapp.theme", "auto"); return THEMES.some(x => x[0] === t) ? t : "auto"; }
+  function applyTheme(t) {
+    const root = document.documentElement;
+    if (t === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", t);
+    if (t === "ehon" && !document.getElementById("ehonFont")) {
+      const l = document.createElement("link");
+      l.rel = "stylesheet"; l.id = "ehonFont"; l.href = EHON_FONT;
+      document.head.appendChild(l);
+    }
+    // 手機狀態列顏色跟著外觀
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = t === "ehon" ? "#FFFCF6" : "#b3433f";
+  }
+  applyTheme(themeNow());
+
   function renderMore() {
     const S = window.Store;
     const items = tripItems();
@@ -1597,6 +1688,11 @@
         <input type="file" id="importFile" accept="application/json,.json" hidden>
       </div>
       <div class="panel">
+        <h3>外觀</h3>
+        <div class="chips">${THEMES.map(([v, label]) => `<button class="chip ${themeNow() === v ? "on" : ""}" data-m="theme" data-v="${v}">${label}</button>`).join("")}</div>
+        <p class="small">繪本：和紙白底、粗線框、手繪插圖（只有淺色）。只存在這台裝置。</p>
+      </div>
+      <div class="panel">
         <h3>安裝到手機主畫面</h3>
         ${installSteps}
       </div>
@@ -1611,6 +1707,7 @@
     if (m === "refresh") { await window.Store.refresh(); toast("已重新同步"); }
     if (m === "logout") { if (confirm("確定要登出？")) await window.Store.signOut(); }
     if (m === "install" && installEvt) { installEvt.prompt(); installEvt = null; }
+    if (m === "theme") { LS.set("tripapp.theme", b.dataset.v); applyTheme(b.dataset.v); renderMore(); }
     if (m === "trips") openTrips();
     if (m === "pick") openPicker();
     if (m === "add") addItem();
