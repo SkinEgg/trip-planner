@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.03a";
+  const APP_VERSION = "2026.12.03b";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -115,6 +115,8 @@
     if (c.level === "closed") return { cls: "b-closed", text: c.text === "公休" ? dayWord() + "公休" : c.text, dim: true };
     if (c.level === "gone") return { cls: "b-closed", text: "⚠️ " + c.text, dim: true };
     if (c.level === "maybe") return { cls: "b-maybe", text: c.text === "可能公休" ? dayWord() + "可能公休" : c.text, dim: false };
+    // 判斷不出來的不要看起來像有開（2026-12-03 測試 C-02）
+    if (c.level === "unknown") return { cls: "b-unk", text: "營業未確認", dim: false };
     return null;
   }
 
@@ -291,8 +293,8 @@
     else list.sort(typeCompare);
 
     const total = tripItems().filter(x => !x.archived).length;
-    // 距離、重複提及排序不分組，最前面就是最近／最常被提到的
-    const grouped = sort !== "dist" && sort !== "repeat";
+    // 距離、社群熱推、餐飲分數排序不分組，最前面就是最近／最常被提到的／分數最高的（餐飲 2026-12-03 起）
+    const grouped = sort !== "dist" && sort !== "repeat" && sort !== "food";
     const sortNote = state.sort === "dist"
       ? (state.me ? ` · 依直線距離 <button class="link-btn" data-relocate>📍 更新位置</button>` : " · 取得位置中…（暫依類型排序）")
       : sort === "rec" ? " · 必去優先，再依餐飲分數"
@@ -1139,7 +1141,8 @@
   const goalLabel = g => esc(g.name);
   function goalGroups() {
     const groups = new Map();
-    tripItems().filter(it => !it.archived).forEach(it => L_.goalList(it).forEach(g => {
+    // 社群熱推不列在這裡（2026-12-03 使用者決定放到推薦分頁）
+    tripItems().filter(it => !it.archived).forEach(it => L_.goalList(it).filter(g => !L_.isHotGoal(g)).forEach(g => {
       if (!groups.has(g.name)) groups.set(g.name, []);
       groups.get(g.name).push({ it, g });
     }));
@@ -1200,6 +1203,7 @@
       e.preventDefault();   // 按鈕在 summary 裡，不要順便展開／收合
       const gr = goalGroups().find(x => x.name === ga.dataset.gall); if (!gr) return true;
       const done = gr.done !== gr.rows.length;
+      if (done && !confirm(`把「${gr.name}」的 ${gr.rows.length} 處都標成完成？`)) return true;
       gr.rows.forEach(r => setGoalDone(r.it.id, gr.name, done));
       toast(done ? "🎯 整組完成：" + gr.name : "已取消完成：" + gr.name);
       return true;
@@ -1238,17 +1242,21 @@
     if (!opt) return [];
     // 已經列在「附近的目標」的不重複
     const shown = new Set(nearGoals().map(x => x.it.id));
-    const list = nearbyOf(opt.test).filter(x => !shown.has(x.it.id));
+    let list = nearbyOf(opt.test).filter(x => !shown.has(x.it.id));
+    // 社群熱推：附近的先按被提到的次數排（多的在前），同次數再比距離
+    if (kind === "hot") list = list.filter(x => x.d <= NEAR_M).sort((a, b) => L_.mentionCount(b.it) - L_.mentionCount(a.it) || a.d - b.d)
+      .concat(list.filter(x => x.d > NEAR_M));
     // 「附近」＝直線 3 km 內；3 km 內都沒有時，列最近的 3 個並標「較遠」
     const near = list.filter(x => x.d <= NEAR_M);
     return near.length ? near.slice(0, 6) : list.slice(0, 3).map(x => Object.assign(x, { far: true }));
   }
   function sgRowHtml({ it, d }) {
     const goals = L_.openGoals(it);
+    const hot = L_.mentionCount(it);
     return `<div class="sg-row" data-id="${esc(it.id)}">
       <div class="card-icon">${iconHtml(it)}</div>
       <div class="card-main"><div class="card-name">${it.must_go ? '<span class="star">★</span>' : ""}${esc(nameOf(it))}</div>
-        <div class="card-sub">${[esc(L_.subOf(it) || ""), `📍 ${L_.fmtDistance(d)}`, `約 ${L_.travelMinutes(state.me, it.coord)} 分`, it.cautions ? '<span class="badge b-note">⚠️ 注意</span>' : ""].filter(Boolean).join(" · ")}</div>
+        <div class="card-sub">${[esc(L_.subOf(it) || ""), `📍 ${L_.fmtDistance(d)}`, `約 ${L_.travelMinutes(state.me, it.coord)} 分`, hot >= 2 ? `<span style="white-space:nowrap">🔥 ${hot} 次</span>` : "", it.cautions ? '<span class="badge b-note">⚠️ 注意</span>' : ""].filter(Boolean).join(" · ")}</div>
         ${goals.length ? `<div class="card-goals">🎯 ${goals.map(goalLabel).join("、")}</div>` : ""}</div>
       <a class="go-btn" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener" title="導航" data-go>🧭</a>
     </div>`;
@@ -1274,7 +1282,7 @@
       html += list.length ? (list[0].far ? `<p class="small">3 km 內沒有符合的地點，以下是最近的：</p>` : "") + `<div class="suggest-list">${list.map(sgRowHtml).join("")}</div>`
         : `<p class="small">附近沒有其他符合的地點（或都公休）。</p>`;
     }
-    html += `</div><p class="small">依直線距離排序；已排除今天公休、已封存的地點。交通時間是粗估，以 Google Maps 為準。</p>`;
+    html += `</div><p class="small">依直線距離排序（社群熱推先比被提到的次數）；已排除今天公休、已封存的地點。交通時間是粗估，以 Google Maps 為準。</p>`;
     return html;
   }
   function renderRec() { $("#recView").innerHTML = recHtml(); }
@@ -1829,6 +1837,18 @@
   function addItem() {
     const name = (window.prompt("新地點名稱：") || "").trim();
     if (!name) return;
+    // 先找有沒有同名的（2026-12-03 測試 I-01）：比對名稱、簡稱、去掉括號說明的名稱
+    const q = L_.norm(name);
+    const same = x => [x.name, x.name_clean, (x.name || "").replace(/（.*?）|\(.*?\)/g, "")].some(n => n && L_.norm(n) === q);
+    const inTrip = tripItems().find(same);
+    if (inTrip) {
+      if (confirm(`「${nameOf(inTrip)}」已經在這個旅程的清單裡。\n按「確定」打開它；按「取消」仍然新增一筆。`)) { openDetail(inTrip.id); return; }
+    } else {
+      const inDb = window.Store.places().find(same);
+      if (inDb && confirm(`地點資料庫裡已經有「${nameOf(inDb)}」（以前查證過）。\n按「確定」直接加進這個旅程；按「取消」另外新增一筆。`)) {
+        window.Store.addToTrip(inDb.id); toast("已從資料庫加入：" + nameOf(inDb)); return;
+      }
+    }
     const it = {
       id: L_.newId(), trip: state.trip, name, name_clean: name, region: "未分類待確認", region_note: null,
       category: "", is_food: false, tags: [], goals: [], must_go: false,
@@ -1862,8 +1882,18 @@
       const all = window.Store.places().map(p => inTrip.get(p.id) || p);
       const byId = new Map(all.map(x => [x.id, x])), byKey = new Map(all.map(x => [key(x), x]));
       const updates = [], adds = [], joins = [];
+      const pending = new Set();   // 這次要新增的；同一個檔案後面又出現同一個地點時，併進這筆（2026-12-03 測試 I-02）
+      let dup = 0, noName = 0;
       incoming.forEach(inc => {
+        if (!inc || typeof inc !== "object") { noName++; return; }
         const ex = (inc.id && byId.get(inc.id)) || byKey.get(key(inc));
+        if (ex && pending.has(ex)) {
+          dup++;
+          Object.keys(inc).forEach(k => { if (k !== "id" && inc[k] != null && inc[k] !== "") ex[k] = inc[k]; });
+          return;
+        }
+        // 名稱必填（2026-12-03 測試 I-03）；已有的地點用 id 更新時可以不帶名稱
+        if (!ex && !String(inc.name || inc.name_clean || "").trim()) { noName++; return; }
         if (ex && !inTrip.has(ex.id)) joins.push(ex.id);
         if (ex) {
           const fields = {};
@@ -1874,11 +1904,14 @@
           });
           if (Object.keys(fields).length) updates.push([ex.id, fields]);
         } else {
-          adds.push(Object.assign({ id: L_.newId(), trip: state.trip, archived: false, must_go: false, tags: [], goals: [] }, inc));
+          const add = Object.assign({ id: L_.newId(), trip: state.trip, archived: false, must_go: false, tags: [], goals: [] }, inc);
+          adds.push(add); pending.add(add);
+          byKey.set(key(add), add); if (inc.id) byId.set(inc.id, add);
         }
       });
-      if (!updates.length && !adds.length && !joins.length) { alert("資料都一樣，沒有需要更新的地方。"); return; }
-      if (!confirm(`將更新 ${updates.length} 筆、新增 ${adds.length} 筆` + (joins.length ? `（其中 ${joins.length} 筆是資料庫裡已有的地點，直接加進這個旅程）` : "") + "，確定匯入？")) return;
+      const skipped = (dup ? `\n・檔案裡重複的 ${dup} 筆已合併，不另外新增` : "") + (noName ? `\n・沒有名稱的 ${noName} 筆不匯入` : "");
+      if (!updates.length && !adds.length && !joins.length) { alert((noName && !dup ? "沒有可以匯入的資料。" : "資料都一樣，沒有需要更新的地方。") + skipped); return; }
+      if (!confirm(`將更新 ${updates.length} 筆、新增 ${adds.length} 筆` + (joins.length ? `（其中 ${joins.length} 筆是資料庫裡已有的地點，直接加進這個旅程）` : "") + "，確定匯入？" + skipped)) return;
       joins.forEach(id => window.Store.addToTrip(id));
       updates.forEach(([id, f]) => window.Store.patch(id, f));
       adds.forEach(it => { if (!it.maps_url) it.maps_url = L_.mapsUrl(it); window.Store.add(it); });
