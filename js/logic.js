@@ -40,8 +40,11 @@
       .map(g => typeof g === "string" ? { name: g } : g)
       .filter(g => g && g.name);
   }
-  // 還沒完成的目標（使用者在目標清單勾選完成的會帶 done: true；完成不影響分數）
-  function openGoals(item) { return goalList(item).filter(g => !g.done); }
+  // 還沒完成的目標（使用者在目標清單勾選完成的會帶 done: true；完成不影響分數）。
+  // 社群熱推不是要完成的事（2026-12-03 使用者決定放到推薦分頁），不算在內
+  function openGoals(item) { return goalList(item).filter(g => !g.done && !isHotGoal(g)); }
+  function isHotGoal(g) { return g.name === HOT_GOAL || /^重複提及/.test(g.name); }
+  function hasHot(item) { return goalList(item).some(isHotGoal); }
   /* 重複分數（2026-11-27 使用者決定「重複一次一分」）：總共提到 N 次，第一次不算，之後每重複一次 1 分＝N−1。
      2026-12-03 起目標統一叫「社群熱推」，次數放在目標的 n（{ name: "社群熱推", n: N }），只在清單卡片和詳情頁的分數顯示；
      舊名稱「重複提及 ×N」仍然讀得懂。沒有這個目標＝null。舊資料的 goals[].exp 不使用 */
@@ -143,7 +146,10 @@
      回傳 { level: "closed" | "maybe" | "open" | "gone" | "unknown", text } */
   const WD = "日一二三四五六";
   const WD_JA = "日月火水木金土";
-  const UNSURE = /設施|並陳|衝突|不一致|推論|可能|若|待確認|未證實|兩者/;
+  // 整筆都不確定（2026-12-03 起含 🟡）：來源互相衝突時，寫到的週幾都只算「可能公休」
+  const UNSURE_ALL = /🟡|並陳|衝突|不一致|兩者/;
+  // 只讓「那一句」不確定（以括號外的分號分句）：例「週二（GM）；冬季可能另有休館日」週二仍是公休
+  const UNSURE = /設施|推論|可能|若|待確認|未證實|要問|時段/;
 
   function weekdaysIn(text) {
     const set = new Set();
@@ -161,6 +167,18 @@
     const reJa = /([日月火水木金土])曜/g;
     while ((m = reJa.exec(text))) set.add(WD_JA.indexOf(m[1]));
     return set;
+  }
+
+  // 用分號分句；括號裡的分號不切（括號是前面那句的補充說明，例「週二（官方文章；假日可能調整）」）
+  function splitClauses(text) {
+    const out = []; let cur = "", depth = 0;
+    for (const ch of text) {
+      if ("（(".includes(ch)) depth++;
+      if ("）)".includes(ch)) depth = Math.max(0, depth - 1);
+      if (!depth && "；;".includes(ch)) { out.push(cur); cur = ""; } else cur += ch;
+    }
+    out.push(cur);
+    return out;
   }
 
   function closedOn(item, date) {
@@ -194,22 +212,36 @@
     }
 
     // 只適用特定月份的規則先拿掉（例如「1月第3個週一～週五」「每年2月第3個週三」）
-    let t = closed.replace(/(?:每年)?\d{1,2}月第\s*\d\s*個?\s*週[一二三四五六日](?:\s*[～~]\s*週[一二三四五六日])?[^；;。]*/g, "");
+    let t = closed.replace(/(?:每年)?\d{1,2}月第\s*\d\s*個?\s*週[一二三四五六日](?:\s*[～~]\s*週[一二三四五六日])?[^；;。]*/g, "")
+      // 「週一是國定假日時照常營業」這類假日例外，不是公休日
+      .replace(/週[一二三四五六日](?:是|為|逢|遇)?(?:國定)?(?:假日|祝日)[^；;。]*/g, "");
 
-    // 每月第 N 個週X
-    const nthRe = /每月第\s*(\d)\s*個?\s*週([一二三四五六日])/g;
-    let nthHit = false;
-    while ((m = nthRe.exec(t))) {
-      if (WD.indexOf(m[2]) === wd && Math.ceil(d / 7) === +m[1]) nthHit = true;
+    // 逐句判斷（括號外的分號分句）：沒有不確定字眼的句子寫到這天＝公休；只有不確定的句子寫到＝可能公休
+    const allUnsure = UNSURE_ALL.test(closed);
+    let sure = false, maybe = false, ruled = false;
+    for (const part of splitClauses(t)) {
+      // 每月第 N 個週X
+      const nthRe = /每月第\s*(\d)\s*個?\s*週([一二三四五六日])/g;
+      let hit = false, any = false;
+      while ((m = nthRe.exec(part))) {
+        any = true;
+        if (WD.indexOf(m[2]) === wd && Math.ceil(d / 7) === +m[1]) hit = true;
+      }
+      const wds = weekdaysIn(part.replace(nthRe, ""));
+      if (wds.size) any = true;
+      if (wds.has(wd)) hit = true;
+      const unsure = allUnsure || UNSURE.test(part);
+      if (any && !unsure) ruled = true;
+      if (!hit) continue;
+      if (unsure) maybe = true; else sure = true;
     }
-    t = t.replace(nthRe, "");
-    // 「（2026/11 為 11/18）」這類補充說明裡的日期已在上面處理，括號裡的年月不要當成週幾
-    const unsure = UNSURE.test(closed);
-    if (nthHit) return { level: unsure ? "maybe" : "closed", text: unsure ? "可能公休" : "公休" };
+    if (sure) return { level: "closed", text: "公休" };
+    if (maybe) return { level: "maybe", text: "可能公休" };
 
-    if (weekdaysIn(t).has(wd)) return { level: unsure ? "maybe" : "closed", text: unsure ? "可能公休" : "公休" };
-
-    if (/無公休|年中無休|無休|定休日なし|無休園日|^無$/.test(t)) return { level: "open", text: "" };
+    // 「無」「無（GM 每天開）」都算沒有公休（2026-12-03 起括號補充也認得）
+    if (/無公休|年中無休|無休|定休日なし|無休園日/.test(t) || /^無(?:$|\s*[（(])/.test(closed)) return { level: "open", text: "" };
+    // 有明確的每週／每月公休規則、這天不在裡面＝有開（2026-12-03 起；以前算 unknown，畫面上和有開一樣）
+    if (ruled) return { level: "open", text: "" };
     return { level: "unknown", text: "" };
   }
 
@@ -260,11 +292,12 @@
     { id: "meal", label: "用餐", icon: "🍜", test: it => groupOf(it) === "food" && ["正餐", "拉麵", "小吃"].includes(subOf(it)) },
     { id: "snack", label: "點心", icon: "🍰", test: it => groupOf(it) === "food" && ["咖啡", "茶飲", "甜點", "小吃"].includes(subOf(it)) },
     { id: "walk-out", label: "散步・戶外", icon: "🌳", test: it => groupOf(it) === "sight" },
-    { id: "walk-in", label: "散步・室內", icon: "🏬", test: it => subOf(it) === "百貨商場" }
+    { id: "walk-in", label: "散步・室內", icon: "🏬", test: it => subOf(it) === "百貨商場" },
+    { id: "hot", label: "社群熱推", icon: "🔥", test: hasHot }
   ];
 
   window.Logic = {
-    esc, norm, deriveIsFood, gmTierOf, tabelogTierOf, comboScore, goalList, openGoals, repeatScore, mentionCount, HOT_GOAL,
+    esc, norm, deriveIsFood, gmTierOf, tabelogTierOf, comboScore, goalList, openGoals, isHotGoal, hasHot, repeatScore, mentionCount, HOT_GOAL,
     GROUPS, splitCategory, groupOf, subOf, typeRank, typeIcon, isGinkgo, isMatcha, verifyLevel,
     regionKeys, regionLabel,
     closedOn, sameDay, dateLabel, distanceM, fmtDistance, newId, mapsUrl, navUrl, travelMinutes, SUGGEST
