@@ -287,6 +287,32 @@
   }
 
   /* 「推薦」分頁的「想做什麼」選項 → 對應清單裡的類型（有目標的地點不用選，在附近就自動列出） */
+  /* 卡片上的 ⚠️（2026-12-03 使用者決定）：只在重大影響時顯示——必須訂位、店休需另外確認、排隊時間極長。
+     其他注意事項只在詳情頁看。回傳要顯示的短標籤 */
+  const MAJOR_CAUTIONS = [
+    { label: "要訂位", re: /要預約|需預約|須預約|必須預約|預約制|完全予約|予約(?:必須|制|のみ)|要訂位|需訂位|須訂位|必須訂位|要先訂/ },
+    { label: "店休要確認", re: /臨時休|公休.{0,15}(?:不一致|不同)|店休.{0,10}(?:確認|要問)|要問店家|營業(?:時間|日)?未確認|出發前(?:看|確認|查)(?:官網|IG|Instagram)/ },
+    { label: "排隊久", re: /排隊|大排長龍|候位|行列|待ち時間/ }
+  ];
+  function majorCautions(item) {
+    const t = item.cautions || "";
+    return t ? MAJOR_CAUTIONS.filter(c => c.re.test(t)).map(c => c.label) : [];
+  }
+
+  /* 搜尋同義詞（2026-12-03 測試 C6）：查詢裡出現其中一個寫法，就連同其他寫法一起找 */
+  const SYNONYMS = [
+    ["御守", "お守り", "お守", "omamori"], ["御朱印", "ごしゅいん", "朱印", "goshuin"],
+    ["拉麵", "拉面", "ラーメン", "らーめん"], ["咖啡", "コーヒー", "珈琲", "カフェ", "cafe"],
+    ["烏龍麵", "うどん", "烏冬"], ["關東煮", "おでん"], ["燒肉", "焼肉", "やきにく"],
+    ["爐端燒", "炉端焼", "炉ばた焼", "ろばた"], ["麵包", "パン"], ["伴手禮", "お土産", "おみやげ", "土産"],
+    ["溫泉", "温泉", "おんせん"], ["錢湯", "銭湯"], ["甜點", "スイーツ"], ["可樂餅", "コロッケ"], ["抹茶", "まっちゃ"]
+  ].map(g => g.map(norm));
+  function searchVariants(q) {
+    const out = new Set([q]);
+    for (const g of SYNONYMS) for (const v of g) if (q.includes(v)) g.forEach(w => out.add(q.replace(v, w)));
+    return [...out];
+  }
+
   const SUGGEST = [
     { id: "shop", label: "購物", icon: "🛍️", test: it => groupOf(it) === "shop" },
     { id: "meal", label: "用餐", icon: "🍜", test: it => groupOf(it) === "food" && ["正餐", "拉麵", "小吃"].includes(subOf(it)) },
@@ -300,6 +326,7 @@
     esc, norm, deriveIsFood, gmTierOf, tabelogTierOf, comboScore, goalList, openGoals, isHotGoal, hasHot, repeatScore, mentionCount, HOT_GOAL,
     GROUPS, splitCategory, groupOf, subOf, typeRank, typeIcon, isGinkgo, isMatcha, verifyLevel,
     regionKeys, regionLabel,
-    closedOn, sameDay, dateLabel, distanceM, fmtDistance, newId, mapsUrl, navUrl, travelMinutes, SUGGEST
+    closedOn, sameDay, dateLabel, distanceM, fmtDistance, newId, mapsUrl, navUrl, travelMinutes, SUGGEST,
+    majorCautions, searchVariants
   };
 })();

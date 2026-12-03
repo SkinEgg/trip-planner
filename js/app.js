@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.03b";
+  const APP_VERSION = "2026.12.03c";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -157,10 +157,13 @@
     if (f.hideClosed) { const c = L_.closedOn(it, state.date).level; if (c === "closed" || c === "gone") return false; }
     if (state.q) {
       const hay = L_.norm([it.name, it.name_clean, it.region, it.category, it.address, it.notes, it.cautions, it.user_notes, it.highlights, (it.tags || []).join(" "), L_.goalList(it).map(g => g.name).join(" ")].join(" "));
-      if (!hay.includes(L_.norm(state.q))) return false;
+      if (!searchQs().some(q => hay.includes(q))) return false;
     }
     return true;
   }
+  // 搜尋字加上同義詞（御守／お守り 等）；同一個查詢只算一次
+  let sqKey = null, sqList = [];
+  function searchQs() { if (sqKey !== state.q) { sqKey = state.q; sqList = L_.searchVariants(L_.norm(state.q)); } return sqList; }
   function filtered() { return tripItems().filter(passes); }
   function activeFilterCount() {
     const f = state.f;
@@ -261,12 +264,16 @@
   });
 
   /* ---------------- 清單 ---------------- */
+  // ⚠️ 只標重大影響（2026-12-03 使用者決定：必須訂位、店休需另外確認、排隊極長）；完整注意事項在詳情頁
+  function cautionBadges(it) {
+    return L_.majorCautions(it).map(l => `<span class="badge b-note" title="${esc(it.cautions)}">⚠️ ${esc(l)}</span>`).join("");
+  }
   function cardHtml(it, ranks, withGo) {
     const c = closedInfo(it);
     const d = distOf(it);
     const subs = [esc(L_.regionLabel(it))];
     if (c) subs.push(`<span class="badge ${c.cls}">${esc(c.text)}</span>`);
-    if (it.cautions) subs.push(`<span class="badge b-note" title="${esc(it.cautions)}">⚠️ 注意</span>`);
+    subs.push(cautionBadges(it));
     if (d != null) subs.push("📍 " + L_.fmtDistance(d));
     if (it.archived) subs.push(`<span class="badge b-arch">封存</span>`);
     return `<div class="card ${c && c.dim ? "dim" : ""}" data-id="${esc(it.id)}">
@@ -302,7 +309,10 @@
       : sort === "repeat" ? " · 社群熱推重複多→少（沒有重複的排最後）"
       : " · 依類型集中";
     const toggleAll = grouped && list.length ? ` · <button class="link-btn" data-expand="1">全部展開</button> <button class="link-btn" data-expand="0">全部收合</button>` : "";
-    $("#listCount").innerHTML = `${list.length} 筆${list.length !== total ? `（共 ${total} 筆）` : ""}${sortNote}${toggleAll}`;
+    // 有篩選條件時直接在清單上方給「清除篩選」（篩選會一直保留，2026-12-03 測試 C12）
+    const nf = activeFilterCount() + (state.f.must ? 1 : 0) + state.f.groups.length;
+    const clr = nf ? ` · <button class="link-btn" data-clrf>✕ 清除篩選（${nf}）</button>` : "";
+    $("#listCount").innerHTML = `${list.length} 筆${list.length !== total ? `（共 ${total} 筆）` : ""}${clr}${sortNote}${toggleAll}`;
 
     if (!tripItems().length) {
       $("#list").innerHTML = `<div class="empty">這個旅程還沒有地點。<br><button class="btn" data-pick>📚 從地點資料庫加入</button></div>`; return;
@@ -365,6 +375,7 @@
   });
   $("#listCount").addEventListener("click", e => {
     if (e.target.closest("[data-relocate]")) { locate({ fly: false }); return; }
+    if (e.target.closest("[data-clrf]")) { Object.assign(state.f, FILTER_DEFAULTS()); changed(); toast("已清除篩選"); return; }
     const b = e.target.closest("[data-expand]"); if (!b) return;
     // 全部展開／收合：只動這個旅程目前列出的區域與車站
     const open = b.dataset.expand === "1";
@@ -567,13 +578,20 @@
         <div class="chips cat-subs">${present.map(s => chip("subs", s, s, f.subs.includes(s), `data-g="${g.id}"`)).join("")}</div>
       </div>`;
     }).join("");
-    const sw = (key, label) => `<div class="f-row"><span>${label}</span><label class="switch"><input type="checkbox" data-sw="${key}" ${f[key] ? "checked" : ""}><span></span></label></div>`;
+    const sw = (key, label) => `<div class="f-row"><span>${label}</span><label class="switch"><input type="checkbox" role="switch" aria-label="${label}" data-sw="${key}" ${f[key] ? "checked" : ""}><span></span></label></div>`;
+    // 旅程的每一天直接列出來，不用從日曆滑（2026-12-03 測試 C5）
+    const days = tripDays();
+    const dayChips = days.length ? `<div class="chips day-chips">${days.map(d => {
+      const dt = new Date(d + "T00:00:00");
+      return `<button class="chip ${L_.sameDay(dt, state.date) ? "on" : ""}" data-f="day" data-v="${d}">${esc(L_.dateLabel(dt))}</button>`;
+    }).join("")}</div>` : "";
     const count = filtered().length;
     return `
       <div class="sheet-head"><h2>篩選</h2><button class="icon-btn" data-close aria-label="關閉">✕</button></div>
       <div class="f-sec">
         <div class="f-title">日期與營業<button data-f="today">回到今天</button></div>
         <div class="f-row"><span>查看日期</span><button class="chip" data-f="date">📅 ${esc(L_.dateLabel(state.date))}</button></div>
+        ${dayChips}
         ${sw("hideClosed", "隱藏這天公休的地點")}
         <div class="small">公休只依資料裡寫得明確的規則判斷；寫法模糊的標示「可能公休」，不會被隱藏。</div>
       </div>
@@ -619,6 +637,7 @@
       const k = b.dataset.f;
       if (k === "date") { $("#dateBtn").click(); return; }
       if (k === "today") state.date = today();
+      else if (k === "day") state.date = new Date(b.dataset.v + "T00:00:00");
       else if (k === "reset") Object.assign(state.f, FILTER_DEFAULTS());
       else if (k === "clr-regions") { state.f.prefs = []; state.f.munis = []; state.f.regions = []; }
       else if (k === "clr-cats") { state.f.groups = []; state.f.subs = []; }
@@ -1131,7 +1150,8 @@
         <span class="small">（${nx.travel != null ? `估計交通 ${nx.travel} 分，從${esc(nx.fromLabel)}` : "交通時間未知，先抓 30 分"}）</span>
         ${p ? `<a class="link-btn" href="${esc(L_.navUrl(p))}" target="_blank" rel="noopener">🧭 導航</a>` : ""}</p>`;
     }
-    if (free) html += `<p class="free-q">${nx ? `離下個行程出發還有 ${durText(now, nx.leaveAt)}。` : "現在沒有排程。"}
+    // 不是今天的就只寫出發日期時間，避免和上方「距離出發還有…」（以日期算）差一天（2026-12-03 測試 C13）
+    if (free) html += `<p class="free-q">${nx ? (L_.sameDay(nx.leaveAt, now) ? `離下個行程出發還有 ${durText(now, nx.leaveAt)}。` : "目前沒有進行中的行程。") : "現在沒有排程。"}
       <button class="link-btn" data-torec>✨ 看附近推薦</button></p>`;
     return html || `<p class="small">還沒有排程。</p>`;
   }
@@ -1252,11 +1272,11 @@
   }
   function sgRowHtml({ it, d }) {
     const goals = L_.openGoals(it);
-    const hot = L_.mentionCount(it);
+    const hot = L_.mentionCount(it), food = it.is_food ? L_.comboScore(it) : null;
     return `<div class="sg-row" data-id="${esc(it.id)}">
       <div class="card-icon">${iconHtml(it)}</div>
       <div class="card-main"><div class="card-name">${it.must_go ? '<span class="star">★</span>' : ""}${esc(nameOf(it))}</div>
-        <div class="card-sub">${[esc(L_.subOf(it) || ""), `📍 ${L_.fmtDistance(d)}`, `約 ${L_.travelMinutes(state.me, it.coord)} 分`, hot >= 2 ? `<span style="white-space:nowrap">🔥 ${hot} 次</span>` : "", it.cautions ? '<span class="badge b-note">⚠️ 注意</span>' : ""].filter(Boolean).join(" · ")}</div>
+        <div class="card-sub">${[esc(L_.subOf(it) || ""), `📍 ${L_.fmtDistance(d)}`, `約 ${L_.travelMinutes(state.me, it.coord)} 分`, food != null ? `<span style="white-space:nowrap">餐飲 ${Math.round(food * 10) / 10}</span>` : "", hot >= 2 ? `<span style="white-space:nowrap">🔥 ${hot} 次</span>` : "", cautionBadges(it)].filter(Boolean).join(" · ")}</div>
         ${goals.length ? `<div class="card-goals">🎯 ${goals.map(goalLabel).join("、")}</div>` : ""}</div>
       <a class="go-btn" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener" title="導航" data-go>🧭</a>
     </div>`;
@@ -1408,10 +1428,14 @@
             const where = p ? L_.regionLabel(p) : go ? (go === tripBase() ? "🏠 " : "📍 ") + go.name : "";
             const tzNote = s.tz && s.tz !== DEFAULT_TZ ? TZ_LABEL[s.tz] || s.tz : "";
             const sub = [where, tzNote, s.note || ""].filter(Boolean).map(esc).join(" · ");
+            // 連到清單地點時，那天公休就提醒（2026-12-03 測試 C4）
+            const cl = p ? L_.closedOn(p, new Date(date + "T00:00:00")) : null;
+            const clBadge = cl && ["closed", "maybe", "gone"].includes(cl.level)
+              ? `<span class="badge ${cl.level === "maybe" ? "b-maybe" : "b-closed"}">${cl.level === "gone" ? "⚠️ " + esc(cl.text) : "這天" + esc(cl.text)}</span> ` : "";
             return `<div class="sched-row" data-sid="${esc(s.id)}">
               <div class="sched-time">${s.start ? esc(s.start) + (s.end ? `<small>–${esc(s.end)}</small>` : "") : "<small>時間未定</small>"}</div>
               <div class="card-main"><div class="card-name">${p && p.must_go ? '<span class="star">★</span><span class="must-tag">必去</span>' : ""}${esc(schedName(s))}</div>
-                ${sub ? `<div class="card-sub">${sub}</div>` : ""}
+                ${sub || clBadge ? `<div class="card-sub">${clBadge}${sub}${p ? cautionBadges(p) : ""}</div>` : ""}
                 ${s.url ? `<a class="sched-link" href="${esc(s.url)}" target="_blank" rel="noopener" data-go>🔗 打開連結</a>` : ""}${schedToolHtml(s)}</div>
               ${go ? `<a class="go-btn" href="${esc(L_.navUrl(go))}" target="_blank" rel="noopener" title="導航" data-go>🧭</a>` : ""}
             </div>`;
@@ -1423,6 +1447,8 @@
     const dt = e.target.closest("[data-day]");
     if (dt) {
       const next = dt.dataset.day || null;
+      // 選了某一天，上方「查看日期」也跟著換到那天（清單的公休就看那天）；選「全部」不動
+      if (next) { state.date = new Date(next + "T00:00:00"); renderTop(); }
       if (next !== schedDay) { schedDay = next; schedPop = true; renderSchedule(); }
       return;
     }
