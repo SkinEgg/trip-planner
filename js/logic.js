@@ -290,13 +290,21 @@
   /* 卡片上的 ⚠️（2026-12-03 使用者決定）：只在重大影響時顯示——必須訂位、店休需另外確認、排隊時間極長。
      其他注意事項只在詳情頁看。回傳要顯示的短標籤 */
   const MAJOR_CAUTIONS = [
-    { label: "要訂位", re: /要預約|需預約|須預約|必須預約|預約制|完全予約|予約(?:必須|制|のみ)|要訂位|需訂位|須訂位|必須訂位|要先訂/ },
+    { label: "要訂位", re: /要預約|需預約|須預約|必須預約|預約制|完全予約|予約(?:必須|制|のみ)|要訂位|需訂位|須訂位|必須訂位|要先訂|要先.{0,15}預約/, alsoHighlights: true },
+    /* 2026-12-03 使用者決定：建議預約也算注意事項（已標「要訂位」的不重複標） */
+    { label: "建議訂位", re: /(?:最好|建議|推薦|盡量)先?(?:電話|上網)?(?:訂位|預約)|先訂.{0,2}(?:比較|較)?好|客滿|(?:常常|容易|很快)賣完|予約(?:がおすすめ|推奨|した方が)/, alsoHighlights: true, unless: "要訂位" },
     { label: "店休要確認", re: /臨時休|公休.{0,15}(?:不一致|不同)|店休.{0,10}(?:確認|要問)|要問店家|營業(?:時間|日)?未確認|出發前(?:看|確認|查)(?:官網|IG|Instagram)/ },
     { label: "排隊久", re: /排隊|大排長龍|候位|行列|待ち時間/ }
   ];
   function majorCautions(item) {
     const t = item.cautions || "";
-    return t ? MAJOR_CAUTIONS.filter(c => c.re.test(t)).map(c => c.label) : [];
+    const all = t + "\n" + (item.highlights || "");
+    const out = [];
+    for (const c of MAJOR_CAUTIONS) {
+      if (c.unless && out.includes(c.unless)) continue;
+      if (c.re.test(c.alsoHighlights ? all : t)) out.push(c.label);
+    }
+    return out;
   }
 
   /* 搜尋同義詞（2026-12-03 測試 C6）：查詢裡出現其中一個寫法，就連同其他寫法一起找 */
