@@ -378,6 +378,9 @@ details.more[open] summary::after { content: " ▴"; }
 .sched-pin { background: var(--teal-soft); margin: 4px -12px 0; padding: 9px 12px; border-bottom: 0; border-radius: 10px; }
 .sched-pin .sched-time { font-size: 18px; }
 .sched-link { display: inline-block; margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--teal); text-decoration: none; }
+/* 文字裡的景點名稱：點了打開地點詳情 */
+.place-link { color: var(--teal); text-decoration: underline dotted; text-underline-offset: 3px; font-weight: inherit; }
+.place-link:hover { text-decoration-style: solid; }
 .check-row { display: flex; align-items: center; gap: 8px; font-size: 14.5px; padding: 4px 0; cursor: pointer; }
 .check-row input { width: 20px; height: 20px; }
 /* 目標清單（行程分頁） */
