@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.05a";
+  const APP_VERSION = "2026.12.05b";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -1009,31 +1009,37 @@
   /* 文字裡的景點名稱 → 點了打開地點詳情（2026-12-05 使用者要求：工具、行程裡的景點連到詳細內容）。
      比對目前旅程清單的名稱：全名、去掉括號的名稱、空白分開的片段（太短、像類型的片段不算）；
      同一個寫法對到兩個以上地點就不連，避免連錯。 */
-  const PLACE_GENERIC = /焼|食堂|食事|料理|レストラン|カフェ|しゃぶ|鍋|天ぷら|カレー|中華|ラーメン|うどん|そば|寿司|居酒屋|本店$|^.{1,3}店$|^(?:coffee|cafe|roastery|bakery|kitchen|restaurant|factory|store|shop|hotel|museum|garden|station|setoda|okayama|kurashiki)$/i;
+  const PLACE_GENERIC = /焼|食堂|食事|料理|レストラン|カフェ|しゃぶ|鍋|天ぷら|カレー|中華|ラーメン|うどん|そば|寿司|居酒屋|店$|並木|^～|^(?:coffee|cafe|roastery|bakery|kitchen|restaurant|factory|store|shop|hotel|museum|garden|station|setoda|okayama|kurashiki)$/i;
+  const LEAD_SYMBOLS = /^[\p{Extended_Pictographic}️‍\s]+/u;   // 🎁、⚠️、✅ 這類開頭符號
+  const normPlace = s => s.replace(/參/g, "参").replace(/淺/g, "浅").replace(/區/g, "区").replace(/驛/g, "駅");
   let placeRe = null, placeMap = null;
   function placeIndex() {
     if (placeRe !== null) return placeRe;
+    const items = window.Store.items();
+    // 地區名（例：表参道）不當成店名片段
+    const areas = new Set(items.flatMap(it => String(it.region || "").split("／")).map(s => normPlace(s.trim())).filter(Boolean));
     const map = new Map();
     const add = (k, id, part) => {
       k = (k || "").trim();
       if (/^[\x00-\x7f]+$/.test(k) ? k.length < 6 : k.length < 3) return;
-      if (part && PLACE_GENERIC.test(k)) return;
+      if (part && (PLACE_GENERIC.test(k) || areas.has(normPlace(k)))) return;
       k = esc(k);
       map.set(k, map.has(k) && map.get(k) !== id ? null : id);
     };
-    for (const it of window.Store.items()) {
-      for (const n of [it.name, it.name_clean]) {
-        if (!n) continue;
-        add(n, it.id);
+    for (const it of items) {
+      for (const n0 of [it.name, it.name_clean]) {
+        if (!n0) continue;
+        const n = n0.replace(LEAD_SYMBOLS, "");
+        add(n0, it.id); add(n, it.id);
         const base = n.replace(/[（(][^）)]*[）)]/g, " ").replace(/\s+/g, " ").trim();
         add(base, it.id);
         add(base.replace(/[△◯○□◎◇☆★♪]+$/, ""), it.id);                       // もどってきたおでん△◯□ → もどってきたおでん
         add(base.replace(/^(?:瀬戸田|倉敷|岡山|尾道|宮島)(?=\S{3})/, ""), it.id, true); // 瀬戸田梅月堂 → 梅月堂
         const parts = base.split(" ");
-        // 片段：單一片段要排除類型字；連續兩段以上（例：Overview Coffee）直接算
-        for (let i = 0; i < parts.length; i++)
-          for (let j = i; j < parts.length; j++)
-            if (j - i < parts.length - 1) add(parts.slice(i, j + 1).join(" "), it.id, i === j);
+        // 片段：從開頭算起的前幾段（例：Overview Coffee、島ごころ），以及後面的日文片段（例：御食事処 ちどり → ちどり）；
+        // 中間截出來的英文（例：x Pasta）不算
+        for (let j = 0; j < parts.length - 1; j++) add(parts.slice(0, j + 1).join(" "), it.id, j === 0);
+        for (let i = 1; i < parts.length; i++) if (!/^[\x00-\x7f]+$/.test(parts[i])) add(parts[i], it.id, true);
       }
     }
     const keys = [...map.keys()].filter(k => map.get(k)).sort((a, b) => b.length - a.length);
