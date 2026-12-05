@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.03d";
+  const APP_VERSION = "2026.12.05a";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -1005,6 +1005,49 @@
     return `${m}/${d}（${"日一二三四五六"[new Date(y, m - 1, d).getDay()]}）`;
   }
   function schedPlace(s) { return s.poi_id ? getItem(s.poi_id) : null; }
+
+  /* 文字裡的景點名稱 → 點了打開地點詳情（2026-12-05 使用者要求：工具、行程裡的景點連到詳細內容）。
+     比對目前旅程清單的名稱：全名、去掉括號的名稱、空白分開的片段（太短、像類型的片段不算）；
+     同一個寫法對到兩個以上地點就不連，避免連錯。 */
+  const PLACE_GENERIC = /焼|食堂|食事|料理|レストラン|カフェ|しゃぶ|鍋|天ぷら|カレー|中華|ラーメン|うどん|そば|寿司|居酒屋|本店$|^.{1,3}店$|^(?:coffee|cafe|roastery|bakery|kitchen|restaurant|factory|store|shop|hotel|museum|garden|station|setoda|okayama|kurashiki)$/i;
+  let placeRe = null, placeMap = null;
+  function placeIndex() {
+    if (placeRe !== null) return placeRe;
+    const map = new Map();
+    const add = (k, id, part) => {
+      k = (k || "").trim();
+      if (/^[\x00-\x7f]+$/.test(k) ? k.length < 6 : k.length < 3) return;
+      if (part && PLACE_GENERIC.test(k)) return;
+      k = esc(k);
+      map.set(k, map.has(k) && map.get(k) !== id ? null : id);
+    };
+    for (const it of window.Store.items()) {
+      for (const n of [it.name, it.name_clean]) {
+        if (!n) continue;
+        add(n, it.id);
+        const base = n.replace(/[（(][^）)]*[）)]/g, " ").replace(/\s+/g, " ").trim();
+        add(base, it.id);
+        add(base.replace(/[△◯○□◎◇☆★♪]+$/, ""), it.id);                       // もどってきたおでん△◯□ → もどってきたおでん
+        add(base.replace(/^(?:瀬戸田|倉敷|岡山|尾道|宮島)(?=\S{3})/, ""), it.id, true); // 瀬戸田梅月堂 → 梅月堂
+        const parts = base.split(" ");
+        // 片段：單一片段要排除類型字；連續兩段以上（例：Overview Coffee）直接算
+        for (let i = 0; i < parts.length; i++)
+          for (let j = i; j < parts.length; j++)
+            if (j - i < parts.length - 1) add(parts.slice(i, j + 1).join(" "), it.id, i === j);
+      }
+    }
+    const keys = [...map.keys()].filter(k => map.get(k)).sort((a, b) => b.length - a.length);
+    placeMap = map;
+    placeRe = keys.length ? new RegExp(keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g") : false;
+    return placeRe;
+  }
+  function placeLinkHtml(id, html) { return `<a href="#" class="place-link" data-pid="${esc(id)}">${html}</a>`; }
+  // html：已經 esc／linkify 過的字串；<a> 裡面的不動
+  function placeLinks(html) {
+    const re = placeIndex();
+    if (!re || !html) return html;
+    return html.split(/(<a\b[^>]*>[\s\S]*?<\/a>)/).map((seg, i) => i % 2 ? seg : seg.replace(re, m => placeLinkHtml(placeMap.get(m), m))).join("");
+  }
   // 行程的目的地：清單地點 → 住宿（base: true）→ 自訂地點（dest，例：機場）→ 標題像「回飯店」的也導航回住宿
   const BACK_TO_BASE = /飯店|酒店|旅館|住宿|ホテル|hotel/i;
   function schedNavTarget(s) {
@@ -1396,6 +1439,7 @@
   // 行程分頁的日期切換：null＝全部日期
   let schedDay = null, schedPop = false;
   function renderSchedule() {
+    placeRe = null;
     const allDays = tripDays();
     if (schedDay && !allDays.includes(schedDay)) schedDay = null;
     const days = schedDay ? [schedDay] : allDays;
@@ -1420,21 +1464,21 @@
           ${daySorted(date).filter(s => s.pin).map(s => `<div class="sched-row sched-pin" data-sid="${esc(s.id)}">
               <div class="sched-time">📌</div>
               <div class="card-main"><div class="card-name">${esc(s.title || s.url || "（置頂）")}</div>
-                ${s.note ? `<div class="card-sub">${esc(s.note)}</div>` : ""}${schedToolHtml(s)}</div>
+                ${s.note ? `<div class="card-sub">${placeLinks(linkify(s.note))}</div>` : ""}${schedToolHtml(s)}</div>
               ${s.url ? `<a class="go-btn" href="${esc(s.url)}" target="_blank" rel="noopener" title="打開連結" data-go>↗</a>` : ""}
             </div>`).join("")}
           ${daySorted(date).filter(s => !s.pin).map(s => {
             const p = schedPlace(s), go = schedNavTarget(s);
             const where = p ? L_.regionLabel(p) : go ? (go === tripBase() ? "🏠 " : "📍 ") + go.name : "";
             const tzNote = s.tz && s.tz !== DEFAULT_TZ ? TZ_LABEL[s.tz] || s.tz : "";
-            const sub = [where, tzNote, s.note || ""].filter(Boolean).map(esc).join(" · ");
+            const sub = [esc(where), esc(tzNote), placeLinks(esc(s.note || ""))].filter(Boolean).join(" · ");
             // 連到清單地點時，那天公休就提醒（2026-12-03 測試 C4）
             const cl = p ? L_.closedOn(p, new Date(date + "T00:00:00")) : null;
             const clBadge = cl && ["closed", "maybe", "gone"].includes(cl.level)
               ? `<span class="badge ${cl.level === "maybe" ? "b-maybe" : "b-closed"}">${cl.level === "gone" ? "⚠️ " + esc(cl.text) : "這天" + esc(cl.text)}</span> ` : "";
             return `<div class="sched-row" data-sid="${esc(s.id)}">
               <div class="sched-time">${s.start ? esc(s.start) + (s.end ? `<small>–${esc(s.end)}</small>` : "") : "<small>時間未定</small>"}</div>
-              <div class="card-main"><div class="card-name">${p && p.must_go ? '<span class="star">★</span><span class="must-tag">必去</span>' : ""}${esc(schedName(s))}</div>
+              <div class="card-main"><div class="card-name">${p && p.must_go ? '<span class="star">★</span><span class="must-tag">必去</span>' : ""}${p ? placeLinkHtml(p.id, esc(schedName(s))) : placeLinks(esc(schedName(s)))}</div>
                 ${sub || clBadge ? `<div class="card-sub">${clBadge}${sub}${p ? cautionBadges(p) : ""}</div>` : ""}
                 ${s.url ? `<a class="sched-link" href="${esc(s.url)}" target="_blank" rel="noopener" data-go>🔗 打開連結</a>` : ""}${schedToolHtml(s)}</div>
               ${go ? `<a class="go-btn" href="${esc(L_.navUrl(go))}" target="_blank" rel="noopener" title="導航" data-go>🧭</a>` : ""}
@@ -1453,6 +1497,7 @@
       return;
     }
     if (e.target.closest("[data-torec]")) { switchTab("rec"); return; }
+    const pl = e.target.closest("[data-pid]"); if (pl) { e.preventDefault(); openDetail(pl.dataset.pid); return; }
     const tl = e.target.closest("[data-tool]"); if (tl) { openTool(tl.dataset.tool); return; }
     const row = e.target.closest("[data-sid]"); if (row) { openSchedEdit(row.dataset.sid); return; }
     const b = e.target.closest("[data-s]"); if (!b) return;
@@ -1581,13 +1626,14 @@
   function treeHtml(nodes, path) {
     return `<ul class="tree">${nodes.map((n, i) => {
       const p = path + "." + i, kids = Array.isArray(n.c) ? n.c : [], k = esc(n.k || "info");
-      const head = (TREE_BADGE[n.k] ? `<span class="tbadge">${TREE_BADGE[n.k]}</span>` : "") + `<span class="tnode-t">${esc(n.t || "")}</span>`;
-      const body = (n.d ? `<div class="tnode-d">${linkify(n.d)}</div>` : "") + (kids.length ? treeHtml(kids, p) : "");
+      const head = (TREE_BADGE[n.k] ? `<span class="tbadge">${TREE_BADGE[n.k]}</span>` : "") + `<span class="tnode-t">${placeLinks(esc(n.t || ""))}</span>`;
+      const body = (n.d ? `<div class="tnode-d">${placeLinks(linkify(n.d))}</div>` : "") + (kids.length ? treeHtml(kids, p) : "");
       if (!body) return `<li><div class="tnode tleaf tk-${k}">${head}</div></li>`;
       return `<li><details class="tnode tk-${k}" data-tp="${esc(p)}" ${treeOpen.has(p) ? "open" : ""}><summary>${head}</summary>${body}</details></li>`;
     }).join("")}</ul>`;
   }
   function renderTools() {
+    placeRe = null;
     const list = window.Store.tools();
     const open = state.toolOpen || {};
     $("#toolsView").innerHTML = `
@@ -1605,7 +1651,7 @@
         ${Array.isArray(t.tree) && t.tree.length ? `<div class="tool-tree">
           <div class="tree-tools"><button class="link-btn" data-tx="open">全部展開</button><button class="link-btn" data-tx="close">全部收合</button></div>
           ${treeHtml(t.tree, t.id)}</div>` : ""}
-        ${t.content ? `<div class="tool-content">${linkify(t.content)}</div>` : ""}
+        ${t.content ? `<div class="tool-content">${placeLinks(linkify(t.content))}</div>` : ""}
         ${t.source ? `<p class="small">來源：${t.source_url ? `<a href="${esc(t.source_url)}" target="_blank" rel="noopener">${esc(t.source)}</a>` : esc(t.source)}</p>` : ""}
         <div class="tool-foot"><button class="link-btn" data-t="edit">編輯</button></div>
       </details>`).join("") : '<div class="empty">還沒有工具。按「＋ 新增工具」開始。</div>'}`;
@@ -1683,6 +1729,7 @@
   $("#toolsView").addEventListener("click", e => {
     if (e.target.closest("[data-go]")) return;
     if (goalClick(e)) return;
+    const pl = e.target.closest("[data-pid]"); if (pl) { e.preventDefault(); openDetail(pl.dataset.pid); return; }
     const cr = e.target.closest("[data-clreset]");
     if (cr) {
       if (confirm("把這份清單全部取消勾選？（下一趟旅行再用一次）")) patchChecklist(cr.closest("[data-tid]").dataset.tid, list => list.forEach(x => delete x.done));
