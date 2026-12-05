@@ -102,8 +102,17 @@
     ["神社", "⛩️"], ["寺", "⛩️"], ["購物", "🛍️"], ["咖啡", "☕"], ["茶", "🍵"], ["甜點", "🍡"],
     ["美食", "🍜"], ["活動", "🎏"], ["公園", "🌳"], ["自然", "🌿"], ["景點", "📍"], ["伴手禮", "🎁"]
   ];
+  // 「街道地標」範圍很廣（美術館、橋、大學都在裡面），依名稱給比較具體的圖示（2026-12-05 UI 評估 #21）
+  const LANDMARK_ICON = [
+    [/美術館|アート|art museum/i, "🖼️"], [/博物館|記念館|資料館|ミュージアム|museum/i, "🏛️"],
+    [/橋/, "🌉"], [/大学|大學|university/i, "🎓"], [/城/, "🏯"], [/川舟|舟|遊覧船|クルーズ/, "⛵"], [/丘|展望/, "🗻"]
+  ];
   function typeIcon(item) {
     const sub = subOf(item);
+    if (sub === "街道地標") {
+      const n = (item.name || "") + " " + (item.name_clean || "");
+      for (const [re, icon] of LANDMARK_ICON) if (re.test(n)) return icon;
+    }
     if (SUB_ICON[sub]) return SUB_ICON[sub];
     const g = GROUPS.find(x => x.id === groupOf(item));
     const c = item.category || "";
@@ -321,6 +330,42 @@
     return [...out];
   }
 
+  /* 現在有沒有開（2026-12-05 UI 評估 #9）：只用營業時間欄位裡的「HH:MM–HH:MM」粗估。
+     寫法不確定（依星期不同、來源不一致、沒有時間）就回傳 null，畫面上不顯示，避免誤判。
+     回傳 { level: "open" | "later" | "closed", text } */
+  function openStatus(item, now) {
+    const all = String(item.hours || "");
+    if (!all || /來源不一致|不判定/.test(all)) return null;
+    // 只看第一段（分號前、括號外），去掉「Google Maps：」「每天」「週一–週六」這類開頭；
+    // 哪幾天公休由公休判斷處理，這裡只管時間。
+    // 不同星期有不同時間（例：「日–四 17:00–23:00；五 17:00–0:00」）就不判斷；剩下的還有星期、季節等條件也不判斷
+    const segs = all.replace(/[（(][^）)]*[）)]/g, " ").split(/[；;]/).map(s => s.trim()).filter(s => /\d{1,2}:\d{2}/.test(s));
+    if (!segs.length) return null;
+    const SRC = /^[^：:\d]{1,24}[：:]\s*/;
+    const DAYS = /^(?:每天|週?[一二三四五六日](?:\s*[・、～~〜–\-]\s*週?[一二三四五六日])*)\s*(?=\d)/;
+    const dayed = segs.filter(s => { const t = s.replace(SRC, ""); return DAYS.test(t) && !/^每天/.test(t); });
+    if (dayed.length && segs.length > 1) return null;
+    const h = segs[0].replace(SRC, "").replace(DAYS, "");
+    if (/週|曜|平日|土日|假日|祝|季節|月[～~\-–]|夕暮|日落|售完|賣完|不定/.test(h)) return null;
+    const re = /(\d{1,2}):(\d{2})\s*[–\-～~〜]\s*(\d{1,2}):(\d{2})/g;
+    const spans = []; let m;
+    while ((m = re.exec(h))) {
+      const a = +m[1] * 60 + +m[2]; let b = +m[3] * 60 + +m[4];
+      if (b <= a) b += 24 * 60;   // 跨午夜，例：18:00–02:00
+      spans.push([a, b]);
+    }
+    if (!spans.length) return null;
+    spans.sort((x, y) => x[0] - y[0]);
+    const t = now.getHours() * 60 + now.getMinutes();
+    const hm = v => String(Math.floor(v / 60) % 24).padStart(2, "0") + ":" + String(v % 60).padStart(2, "0");
+    for (const [a, b] of spans) {
+      if (t >= a && t < b) return { level: "open", text: b - t <= 30 ? `${hm(b)} 關門` : "營業中" };
+      if (t + 24 * 60 >= a && t + 24 * 60 < b) return { level: "open", text: "營業中" };   // 跨午夜的後半段
+    }
+    const next = spans.find(([a]) => a > t);
+    return next ? { level: "later", text: `${hm(next[0])} 開` } : { level: "closed", text: "今天已打烊" };
+  }
+
   const SUGGEST = [
     { id: "shop", label: "購物", icon: "🛍️", test: it => groupOf(it) === "shop" },
     { id: "meal", label: "用餐", icon: "🍜", test: it => groupOf(it) === "food" && ["正餐", "拉麵", "小吃"].includes(subOf(it)) },
@@ -335,6 +380,6 @@
     GROUPS, splitCategory, groupOf, subOf, typeRank, typeIcon, isGinkgo, isMatcha, verifyLevel,
     regionKeys, regionLabel,
     closedOn, sameDay, dateLabel, distanceM, fmtDistance, newId, mapsUrl, navUrl, travelMinutes, SUGGEST,
-    majorCautions, searchVariants
+    majorCautions, searchVariants, openStatus
   };
 })();
