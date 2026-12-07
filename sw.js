@@ -11,11 +11,12 @@ const PHOTO_CACHE = "tripapp-photos-v1";   // Commons 圖片（授權允許保�
 
 const SHELL = [
   "./", "index.html", "manifest.webmanifest",
-  "css/app.css", "js/config.js", "js/logic.js", "js/store.js", "js/app.js",
+  "css/app.css", "js/config.js", "js/icons.js", "js/logic.js", "js/store.js", "js/app.js",
+  "img/hero_setouchi_spring.jpg", "img/empty_travel.jpg",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
 ];
 // 地點圖片清單（線上版也有）；抓不到也不影響 App 啟動
-const OPTIONAL = ["data/photos.js"];
+const OPTIONAL = ["data/photos.js", "img/hero_setouchi_spring_night.jpg"];
 const LIBS = [
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js",

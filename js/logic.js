@@ -119,6 +119,17 @@
     for (const [k, v] of TYPE_ICON) if (c.includes(k)) return v;
     return g ? g.icon : "📍";
   }
+  /* SVG 圖示的名稱（2026-12-07 美術改版；圖示本體在 js/icons.js）。規則和 typeIcon 一樣，
+     typeIcon 的 emoji 仍留給純文字的地方用 */
+  const EMOJI_KEY = {
+    "⛩️": "shrine", "🌳": "park", "🌿": "park", "🏮": "lantern", "🎆": "festival", "🎏": "festival",
+    "🏬": "store", "🏺": "craft", "🛍️": "bag", "🎁": "gift", "📚": "book", "👕": "shirt",
+    "🍜": "ramen", "🍽️": "meal", "🍢": "onigiri", "☕": "coffee", "🍵": "tea", "🍡": "dango",
+    "🖼️": "art", "🏛️": "museum", "🌉": "bridge", "🎓": "school", "🏯": "castle", "⛵": "boat", "🗻": "view", "📍": "pin"
+  };
+  function iconKey(item) { return EMOJI_KEY[typeIcon(item)] || "pin"; }
+  // 大類的圖示名稱（快篩、清單分組標題）
+  const GROUP_KEY = { sight: "park", shop: "bag", food: "ramen" };
   // 目的是抹茶的地點（目標裡有「抹茶」，使用者 2026-10-31 決定）：地圖上用抹茶色的大圖示
   function isMatcha(item) { return goalList(item).some(g => g.name === "抹茶"); }
   function isGinkgo(item) { return (item.tags || []).some(t => String(t).startsWith("銀杏")); }
@@ -377,7 +388,7 @@
 
   window.Logic = {
     esc, norm, deriveIsFood, gmTierOf, tabelogTierOf, comboScore, goalList, openGoals, isHotGoal, hasHot, repeatScore, mentionCount, HOT_GOAL,
-    GROUPS, splitCategory, groupOf, subOf, typeRank, typeIcon, isGinkgo, isMatcha, verifyLevel,
+    GROUPS, splitCategory, groupOf, subOf, typeRank, typeIcon, iconKey, GROUP_KEY, isGinkgo, isMatcha, verifyLevel,
     regionKeys, regionLabel,
     closedOn, sameDay, dateLabel, distanceM, fmtDistance, newId, mapsUrl, navUrl, travelMinutes, SUGGEST,
     majorCautions, searchVariants, openStatus

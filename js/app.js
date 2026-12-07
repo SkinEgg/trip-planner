@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.05c";
+  const APP_VERSION = "2026.12.07a";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -53,7 +53,23 @@
   function today() { return new Date(); }
   function dayWord() { return L_.sameDay(state.date, today()) ? "今天" : (state.date.getMonth() + 1) + "/" + state.date.getDate(); }
   function nameOf(it) { return it.name_clean || it.name || "（未命名）"; }
-  function iconHtml(it) { return L_.isMatcha(it) ? "🍵" : L_.isGinkgo(it) ? GINKGO_SVG : L_.typeIcon(it); }
+  // 類型圖示：手繪線條 SVG（js/icons.js，2026-12-07 美術改版）；銀杏保留彩色圖
+  const IC = (name, cls) => window.Icons.svg(name, cls);
+  function iconHtml(it) { return L_.isMatcha(it) ? IC("tea") : L_.isGinkgo(it) ? GINKGO_SVG : IC(L_.iconKey(it)); }
+  // 空白狀態：小插圖＋引導文字（2026-12-07；插圖是 ChatGPT 畫的旅行小物，壓縮成 JPG）。呼叫的地方只傳固定文字（不跳脫）
+  function emptyHtml(msg, extra) {
+    return `<div class="empty"><img class="empty-art" src="img/empty_travel.jpg" width="408" height="360" alt="" loading="lazy"><p>${msg}</p>${extra || ""}</div>`;
+  }
+  // 推薦分頁「想做什麼」的圖示
+  const SUGGEST_KEY = { shop: "bag", meal: "ramen", snack: "dango", "walk-out": "park", "walk-in": "store", hot: "hot" };
+  // 下方分頁的圖示
+  const NAV_KEY = { map: "map", list: "list", schedule: "calendar", rec: "sparkle", tools: "toolbox", more: "more" };
+  document.querySelectorAll(".bottom-nav [data-tab]").forEach(b => { const s = b.querySelector("span"); if (s && NAV_KEY[b.dataset.tab]) s.innerHTML = IC(NAV_KEY[b.dataset.tab]); });
+  // 卡片左邊的圖示：依大類換底色的小圓（風景綠、購物黃、餐廳珊瑚；抹茶另外用綠）
+  function cardIcon(it) {
+    const g = L_.isMatcha(it) ? "matcha" : L_.isGinkgo(it) ? "ginkgo" : L_.groupOf(it) || "none";
+    return `<div class="card-icon ci-${g}">${iconHtml(it)}</div>`;
+  }
   function getItem(id) { return window.Store.items().find(x => x.id === id); }
   function tripItems() { return window.Store.items(); }   // Store 只給目前旅程的清單
 
@@ -230,10 +246,10 @@
     const n = activeFilterCount();
     // 快篩可以左右滑；「篩選」放在滑動區外面，不會蓋住最後一個快篩（2026-12-05 UI 評估 #7）
     $("#quickRow").innerHTML =
-      `<div class="quick-scroll"><button class="chip must ${state.f.must ? "on" : ""}" data-q="must">⭐ 必去</button>` +
+      `<div class="quick-scroll"><button class="chip must ${state.f.must ? "on" : ""}" data-q="must">${IC("star")}必去</button>` +
       L_.GROUPS.filter(g => groupsPresent.has(g.id)).map(g =>
-        `<button class="chip ${state.f.groups.includes(g.id) ? "on" : ""}" data-q="g:${g.id}">${g.icon} ${g.label}</button>`).join("") +
-      `</div><button class="chip filter-btn" data-q="filter">⚙️ 篩選${n ? `<span class="dot">${n}</span>` : ""}</button>`;
+        `<button class="chip ${state.f.groups.includes(g.id) ? "on" : ""}" data-q="g:${g.id}">${IC(L_.GROUP_KEY[g.id])}${g.label}</button>`).join("") +
+      `</div><button class="chip filter-btn" data-q="filter">${IC("filter")}篩選${n ? `<span class="dot">${n}</span>` : ""}</button>`;
   }
   $("#quickRow").addEventListener("click", e => {
     const b = e.target.closest("[data-q]"); if (!b) return;
@@ -273,40 +289,58 @@
   });
 
   /* ---------------- 清單 ---------------- */
-  // ⚠️ 只標重大影響（2026-12-03 使用者決定：必須訂位、店休需另外確認、排隊極長）；完整注意事項在詳情頁
-  function cautionBadges(it) {
-    return L_.majorCautions(it).map(l => `<span class="badge b-note" title="${esc(it.cautions)}">⚠️ ${esc(l)}</span>`).join("");
-  }
-  /* 卡片上的狀態標記（2026-12-05 UI 評估 #3）：
-     「營業未確認」和「⚠️ 店休要確認」意思重疊，同時出現時只留後者；
-     神社寺院、自然公園，以及沒寫營業時間的街道地標，本來就沒有「營業」概念，不標營業未確認 */
+  /* 卡片標記分級（2026-12-07 美術改版，採用 ChatGPT 第二輪的修正）：
+     紅＝這天去不了（公休、歇業）；黃褐＝要先安排或確認（可能公休、要訂位、建議訂位、店休要確認）；
+     灰＝參考（排隊久、營業未確認）。卡片最多常駐 2 個，其餘收成「＋N」，完整注意事項在詳情頁。
+     只標重大影響的規則不變（2026-12-03 使用者決定：要訂位、建議訂位、店休要確認、排隊久）。
+     「營業未確認」和「店休要確認」意思重疊，同時出現時只留後者；
+     神社寺院、自然公園，以及沒寫營業時間的街道地標，本來就沒有「營業」概念，不標營業未確認（2026-12-05 UI 評估 #3） */
+  const CAUTION_TIER = { "要訂位": [1, "phone"], "建議訂位": [1, "phone"], "店休要確認": [1, "question"], "排隊久": [2, "people"] };
   const NO_HOURS_SUB = ["神社寺院", "自然公園"];
-  function statusBadges(it) {
-    const c = closedInfo(it);
+  function badgeList(it, withClosed) {
+    const out = [];
     const cautions = L_.majorCautions(it);
+    const c = withClosed ? closedInfo(it) : null;
     const sub = L_.subOf(it);
     const skipUnk = c && c.cls === "b-unk" && (cautions.includes("店休要確認") || NO_HOURS_SUB.includes(sub) || (sub === "街道地標" && !it.hours));
-    return (c && !skipUnk ? `<span class="badge ${c.cls}">${esc(c.text)}</span>` : "") + cautionBadges(it);
+    if (c && !skipUnk) {
+      const text = c.text.replace(/^⚠️\s*/, "");
+      out.push(c.cls === "b-closed" ? { tier: 0, cls: "b-closed", icon: "closed", text }
+        : c.cls === "b-maybe" ? { tier: 1, cls: "b-maybe", icon: "closed", text }
+        : { tier: 2, cls: "b-unk", icon: "question", text });
+    }
+    for (const l of cautions) {
+      const [tier, icon] = CAUTION_TIER[l] || [1, "question"];
+      out.push({ tier, cls: tier === 1 ? "b-note" : "b-info", icon, text: l, title: it.cautions });
+    }
+    return out.sort((a, b) => a.tier - b.tier);
   }
+  function badgesHtml(list, max) {
+    const shown = max ? list.slice(0, max) : list, rest = list.slice(shown.length);
+    return shown.map(b => `<span class="badge ${b.cls}"${b.title ? ` title="${esc(b.title)}"` : ""}>${IC(b.icon)}${esc(b.text)}</span>`).join("")
+      + (rest.length ? `<span class="badge b-more" title="${esc(rest.map(b => b.text).join("、"))}">＋${rest.length}</span>` : "");
+  }
+  function cautionBadges(it, max) { return badgesHtml(badgeList(it, false), max); }
+  function statusBadges(it, max) { return badgesHtml(badgeList(it, true), max); }
   function cardHtml(it, ranks, withGo) {
     const c = closedInfo(it);
     const d = distOf(it);
-    const subs = [`<span class="rg">${esc(L_.regionLabel(it))}</span>`];
-    subs.push(statusBadges(it));
+    // 資訊層級（2026-12-07）：店名 → 狀態標記 → 地區、距離（較淡）
+    const subs = [statusBadges(it, 2), `<span class="rg">${esc(L_.regionLabel(it))}</span>`];
     // 距離：太遠（30 km 以上）不在每張卡片上多佔一行；依距離排序時一律顯示（2026-12-05 UI 評估 #25）
-    if (d != null && (d < 30000 || state.sort === "dist")) subs.push(`<span class="nowrap">📍 ${L_.fmtDistance(d)}</span>`);
+    if (d != null && (d < 30000 || state.sort === "dist")) subs.push(`<span class="nowrap">${IC("pin")}${L_.fmtDistance(d)}</span>`);
     if (it.archived) subs.push(`<span class="badge b-arch">封存</span>`);
     // 社群熱推已經用右邊的「N 次提到」方塊表示，目標列不再重複寫（2026-12-05 UI 評估 #4）
     const goals = L_.goalList(it).filter(g => !L_.isHotGoal(g));
     return `<div class="card ${c && c.dim ? "dim" : ""}" data-id="${esc(it.id)}">
-      <div class="card-icon">${iconHtml(it)}</div>
+      ${cardIcon(it)}
       <div class="card-main">
         <div class="card-name">${it.must_go ? '<span class="star">★</span>' : ""}${esc(nameOf(it))}</div>
         <div class="card-sub">${subs.join("")}</div>
-        ${goals.length ? `<div class="card-goals">🎯 ${goals.map(g => esc(g.name)).join("、")}</div>` : ""}
+        ${goals.length ? `<div class="card-goals">${IC("target")}${goals.map(g => esc(g.name)).join("、")}</div>` : ""}
       </div>
       <div class="scores">${scoreBoxes(it, ranks)}</div>
-      ${withGo ? `<a class="go-btn" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener" title="用 Google Maps 導航" aria-label="導航到 ${esc(nameOf(it))}" data-go>🧭</a>` : ""}
+      ${withGo ? `<a class="go-btn" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener" title="用 Google Maps 導航" aria-label="導航到 ${esc(nameOf(it))}" data-go>${IC("nav")}</a>` : ""}
     </div>`;
   }
 
@@ -337,9 +371,9 @@
     $("#listCount").innerHTML = `${list.length} 筆${list.length !== total ? `（共 ${total} 筆）` : ""}${clr}${sortNote}${toggleAll}`;
 
     if (!tripItems().length) {
-      $("#list").innerHTML = `<div class="empty">這個旅程還沒有地點。<br><button class="btn" data-pick>📚 從地點資料庫加入</button></div>`; return;
+      $("#list").innerHTML = emptyHtml("這個旅程還沒有地點。", `<button class="btn" data-pick>📚 從地點資料庫加入</button>`); return;
     }
-    if (!list.length) { $("#list").innerHTML = `<div class="empty">目前的條件下沒有符合的地點。<br>試著放寬篩選或清除搜尋。</div>`; return; }
+    if (!list.length) { $("#list").innerHTML = emptyHtml("沒找到符合的地點。試試其他分類，或清除篩選、搜尋。"); return; }
     if (!grouped) { $("#list").innerHTML = list.map(it => cardHtml(it, ranks, true)).join(""); return; }
 
     /* 折疊清單（2026-11-14 使用者決定）：區域（區市）→ 車站 兩層，點標題展開／收合。
@@ -368,7 +402,7 @@
         const cards = s.items.map(it => {
           // 依類型排序時，類型換了就加一行小標，方便看出集中的區塊
           let head = "";
-          if (typeHead) { const g = L_.GROUPS.find(x => x.id === L_.groupOf(it)); if (g && g.id !== lastG) { head = `<div class="lg-type">${g.icon} ${g.label}</div>`; lastG = g.id; } }
+          if (typeHead) { const g = L_.GROUPS.find(x => x.id === L_.groupOf(it)); if (g && g.id !== lastG) { head = `<div class="lg-type">${IC(L_.GROUP_KEY[g.id])}${g.label}</div>`; lastG = g.id; } }
           return head + cardHtml(it, ranks, true);
         }).join("");
         return `<details class="lg lg-st" data-k="${esc(sk)}" ${isOpen(sk, single) ? "open" : ""}>
@@ -441,7 +475,7 @@
     lg.innerHTML = `<button class="map-legend-btn" aria-expanded="false">ⓘ 圖例</button>
       <div class="map-legend-body" hidden>
         <div><span class="pin pin-good lg-pin">8</span><span class="pin pin-mid lg-pin">7.6</span><span class="pin pin-low lg-pin">7</span> 餐廳＝餐飲分數；綠＝目前列出的餐廳前 1/3、黃＝中間、灰＝後 1/3</div>
-        <div><span class="pin sq pin-low lg-pin">⛩️</span> 其他地點（圖示＝類型）</div>
+        <div><span class="pin sq pin-low lg-pin">${IC("shrine")}</span> 其他地點（圖示＝類型）</div>
         <div><span class="pin cluster lg-pin">5</span> 這附近有 5 個地點，點一下放大</div>
         <div>半透明＝「查看日期」那天公休；★＝必去；🏠＝住宿</div>
       </div>`;
@@ -461,10 +495,10 @@
     const s = it.is_food ? foodInfo(it, ranks) : { num: "—", tier: "low" };
     const num = s.num === "—" ? "?" : s.num;
     // 抹茶：抹茶色大圖示，右下角小圓是分數
-    if (L_.isMatcha(it)) return `<div class="pin matcha${sel}${dim}">🍵<span class="mscore pin-${s.tier}">${num}</span>${must}</div>`;
+    if (L_.isMatcha(it)) return `<div class="pin matcha${sel}${dim}">${IC("tea")}<span class="mscore pin-${s.tier}">${num}</span>${must}</div>`;
     if (it.is_food) return `<div class="pin pin-${s.tier}${sel}${dim}">${num}${must}</div>`;
     if (L_.isGinkgo(it)) return `<div class="pin ginkgo${sel}${dim}">${GINKGO_SVG}${must}</div>`;
-    return `<div class="pin sq pin-${s.tier}${sel}${dim}">${L_.typeIcon(it)}${must}</div>`;
+    return `<div class="pin sq pin-${s.tier}${sel}${dim}">${IC(L_.iconKey(it))}${must}</div>`;
   }
   function renderMap() {
     ensureMap();
@@ -474,7 +508,7 @@
       // 住宿據點：固定顯示，不受篩選影響
       const icon = L.divIcon({ html: '<div class="pin base-pin">🏠</div>', className: "", iconSize: [30, 30], iconAnchor: [15, 15] });
       L.marker(base.coord, { icon, title: "住宿：" + base.name, zIndexOffset: 700, keyboard: false }).addTo(markerLayer)
-        .bindPopup(`<div class="ref-popup"><b>🏠 住宿：${esc(base.name)}</b><div class="row"><a href="${esc(L_.navUrl(base))}" target="_blank" rel="noopener">🧭 導航</a>${base.maps_url ? `<a href="${esc(base.maps_url)}" target="_blank" rel="noopener">詳細資料</a>` : ""}</div></div>`, { offset: [0, -8] });
+        .bindPopup(`<div class="ref-popup"><b>🏠 住宿：${esc(base.name)}</b><div class="row"><a href="${esc(L_.navUrl(base))}" target="_blank" rel="noopener">${IC("nav")}導航</a>${base.maps_url ? `<a href="${esc(base.maps_url)}" target="_blank" rel="noopener">詳細資料</a>` : ""}</div></div>`, { offset: [0, -8] });
     }
     const list = filtered();
     const ranks = rankMap(list);
@@ -541,7 +575,7 @@
     el.hidden = false;
     el.innerHTML = cardHtml(it, rankMap(filtered()), false) +
       `<div class="peek-actions">
-        <a class="btn primary" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener">🧭 導航</a>
+        <a class="btn primary" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener">${IC("nav")}導航</a>
         <button class="btn" data-act="detail">詳細資訊</button>
       </div>`;
   }
@@ -834,9 +868,9 @@
       ${photoHtml}
       <div class="status-line">${badges}</div>
       <div class="d-actions">
-        <a class="btn primary" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener">🧭 導航</a>
+        <a class="btn primary" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener">${IC("nav")}導航</a>
         <button class="btn ${it.must_go ? "must-on" : ""}" data-act="must">${it.must_go ? "★ 必去" : "☆ 必去"}</button>
-        ${it.coord ? '<button class="btn" data-act="onmap">📍 地圖</button>' : ""}
+        ${it.coord ? `<button class="btn" data-act="onmap">${IC("map")}地圖</button>` : ""}
         <button class="btn" data-act="tosched">📅 排進行程</button>
       </div>
       <div class="d-block">
@@ -1058,7 +1092,7 @@
       .sort((a, b) => (a.region || "").localeCompare(b.region || "", "ja") || nameOf(a).localeCompare(nameOf(b), "ja"));
     $("#pickNote").textContent = `加入「${tripCfg().name}」。資料庫裡還有 ${all.length} 個地點不在這個旅程。`;
     $("#pickList").innerHTML = list.length ? list.slice(0, 150).map(p => `<div class="pick-row">
-        <div class="card-icon">${iconHtml(p)}</div>
+        ${cardIcon(p)}
         <div class="card-main">
           <div class="card-name">${esc(nameOf(p))}</div>
           <div class="card-sub">${esc(L_.regionLabel(p))}${p.inTrips.length ? ` · 在 ${p.inTrips.map(t => esc(names.get(t) || t)).join("、")}` : ""}</div>
@@ -1163,7 +1197,7 @@
         <div class="card-name">${esc(b.name)}</div>
         ${[b.address, times, dist].filter(Boolean).map(x => `<div class="card-sub">${esc(x)}</div>`).join("")}
         ${b.maps_url ? `<a class="maps-link" href="${esc(b.maps_url)}" target="_blank" rel="noopener">在 Google Maps 查看詳細資料 ↗</a>` : ""}</div>
-      <a class="go-btn" href="${esc(L_.navUrl(b))}" target="_blank" rel="noopener" title="導航回住宿" data-go>🧭</a>
+      <a class="go-btn" href="${esc(L_.navUrl(b))}" target="_blank" rel="noopener" title="導航回住宿" data-go>${IC("nav")}</a>
     </div>`;
   }
   function schedName(s) {
@@ -1281,7 +1315,7 @@
       const p = nx.place;
       html += `<p>⏭ 下一個：<b>${esc(nx.item.start)} ${esc(schedName(nx.item))}</b>　建議 <b>${whenHm(nx.leaveAt)}</b> 出發
         <span class="small">（${nx.travel != null ? `估計交通 ${nx.travel} 分，從${esc(nx.fromLabel)}` : "交通時間未知，先抓 30 分"}）</span>
-        ${p ? `<a class="link-btn" href="${esc(L_.navUrl(p))}" target="_blank" rel="noopener">🧭 導航</a>` : ""}</p>`;
+        ${p ? `<a class="link-btn" href="${esc(L_.navUrl(p))}" target="_blank" rel="noopener">${IC("nav")}導航</a>` : ""}</p>`;
     }
     // 不是今天的就只寫出發日期時間，避免和上方「距離出發還有…」（以日期算）差一天（2026-12-03 測試 C13）
     if (free) html += `<p class="free-q">${nx ? (L_.sameDay(nx.leaveAt, now) ? `離下個行程出發還有 ${durText(now, nx.leaveAt)}。` : "目前沒有進行中的行程。") : "現在沒有排程。"}
@@ -1329,7 +1363,7 @@
           <button class="goal-check" data-gdone="${esc(g.name)}" aria-label="${g.done ? "取消完成" : "標記完成"}">${g.done ? "✅" : "⬜"}</button>
           <div class="card-main"><div class="card-name">${it.must_go ? '<span class="star">★</span>' : ""}${esc(nameOf(it))}</div>
             <div class="card-sub">${esc(L_.regionLabel(it))}${distOf(it) != null ? ` · 📍 ${L_.fmtDistance(distOf(it))}` : ""}</div></div>
-          ${Array.isArray(it.coord) || it.address ? `<a class="go-btn" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener" title="導航" data-go>🧭</a>` : ""}
+          ${Array.isArray(it.coord) || it.address ? `<a class="go-btn" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener" title="導航" data-go>${IC("nav")}</a>` : ""}
         </div>`).join("")}
       </details>`;
       }).join("")}
@@ -1436,11 +1470,11 @@
     const osBadge = os ? `<span class="badge ${os.level === "open" ? "b-open" : "b-maybe"}">${esc(os.text)}</span>` : "";
     const nw = s => `<span class="nowrap">${s}</span>`;
     return `<div class="sg-row" data-id="${esc(it.id)}">
-      <div class="card-icon">${iconHtml(it)}</div>
+      ${cardIcon(it)}
       <div class="card-main"><div class="card-name">${it.must_go ? '<span class="star">★</span>' : ""}${esc(nameOf(it))}</div>
-        <div class="card-sub">${[osBadge, esc(L_.subOf(it) || ""), nw(`📍 ${L_.fmtDistance(d)}`), nw(`約 ${L_.travelMinutes(recOrigin(), it.coord)} 分`), food != null ? nw(`餐飲 ${Math.round(food * 10) / 10}`) : "", hot >= 2 ? nw(`🔥 ${hot} 次提到`) : "", cautionBadges(it)].filter(Boolean).join(" · ")}</div>
-        ${goals.length ? `<div class="card-goals">🎯 ${goals.map(goalLabel).join("、")}</div>` : ""}</div>
-      <a class="go-btn" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener" title="導航" aria-label="導航到 ${esc(nameOf(it))}" data-go>🧭</a>
+        <div class="card-sub">${[osBadge, esc(L_.subOf(it) || ""), nw(`${IC("pin")}${L_.fmtDistance(d)}`), nw(`約 ${L_.travelMinutes(recOrigin(), it.coord)} 分`), food != null ? nw(`餐飲 ${Math.round(food * 10) / 10}`) : "", hot >= 2 ? nw(`${IC("hot")}${hot} 次提到`) : "", cautionBadges(it, 2)].filter(Boolean).join(" · ")}</div>
+        ${goals.length ? `<div class="card-goals">${IC("target")}${goals.map(goalLabel).join("、")}</div>` : ""}</div>
+      <a class="go-btn" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener" title="導航" aria-label="導航到 ${esc(nameOf(it))}" data-go>${IC("nav")}</a>
     </div>`;
   }
   function recHtml() {
@@ -1459,14 +1493,14 @@
       </select></div>`;
     if (loc) head += `<p class="small">${loc} <button class="link-btn" data-relocate>更新位置</button></p>`;
     if (!L_.sameDay(state.date, today())) head += `<p class="small">📅 依上方選的 <b>${L_.dateLabel(state.date)}</b> 排除公休（要看今天，點上方日期改回今天）。</p>`;
-    if (!recOrigin()) return head;
+    if (!recOrigin()) return head + (recLocErr ? emptyHtml("開啟位置資訊，或在上面選一個車站當中心，再找附近的地點。") : "");
 
     const goals = nearGoals();
     let html = head + `<div class="panel"><h3>🎯 附近的目標</h3>
       ${goals.length ? `<div class="suggest-list">${goals.map(sgRowHtml).join("")}</div>`
         : `<p class="small">3 km 內沒有還沒完成目標的地點。</p>`}</div>`;
     html += `<div class="panel"><h3>想做什麼？</h3>
-      <div class="chips suggest-chips">${L_.SUGGEST.map(o => `<button class="chip ${state.suggest === o.id ? "on" : ""}" data-suggest="${o.id}">${o.icon} ${o.label}</button>`).join("")}</div>`;
+      <div class="chips suggest-chips">${L_.SUGGEST.map(o => `<button class="chip ${state.suggest === o.id ? "on" : ""}" data-suggest="${o.id}">${IC(SUGGEST_KEY[o.id] || "pin")}${o.label}</button>`).join("")}</div>`;
     if (state.suggest) {
       const list = suggestions(state.suggest);
       html += list.length ? (list[0].far ? `<p class="small">3 km 內沒有符合的地點，以下是最近的：</p>` : "") + `<div class="suggest-list">${list.map(sgRowHtml).join("")}</div>`
@@ -1505,34 +1539,15 @@
     }, 80);
   }
 
-  /* 繪本外觀：行程分頁最上方的插圖＋出發倒數（其他外觀用 CSS 隱藏） */
-  // 海浪一段 40 單位重複，往右平移 40 就能無縫循環
-  const WAVE = "M-80 102" + " q10 -7 20 0 t20 0".repeat(24) + " V150 H-80Z";
+  /* 行程分頁最上方的插圖＋出發倒數 */
   // 星星：只在深色時顯示（CSS 的 --e-night）
   const HERO_STARS = `<g class="e-stars" fill="#F6D27A" stroke="none">${[[22, 18], [104, 26], [150, 14], [182, 44], [246, 20], [338, 66], [128, 58]]
     .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 1.8 : 2.6}"/>`).join("")}</g>`;
   const HERO_ART = {
-    // 瀬戸內：海上鳥居、小島、渡輪
-    setouchi: `<svg class="hero-art" viewBox="0 0 360 140" aria-hidden="true"><g stroke="#3E3A39" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-      ${HERO_STARS}<circle class="a-sun" cx="304" cy="36" r="17" fill="#F6D27A"/>
-      <path class="a-cloud" d="M34 44a11 11 0 0 1 20-6a9 9 0 0 1 16 5a8 8 0 0 1-2 16H38a8 8 0 0 1-4-15z" fill="#fff"/>
-      <path class="a-cloud2" d="M200 30a9 9 0 0 1 16-4a7 7 0 0 1 13 4a6 6 0 0 1-1 12h-26a6 6 0 0 1-2-12z" fill="#fff"/>
-      <path d="M150 104Q186 52 224 104Z" fill="#B9DAA5"/>
-      <path d="M200 104Q246 68 292 104Z" fill="#B9DAA5"/>
-      <path d="M178 74q4 6 0 12M246 84q3 5 0 10" fill="none"/>
-      <g class="a-wave"><path d="${WAVE}" fill="#A8D3E6"/></g>
-      <g fill="#F2A497">
-        <rect x="56" y="60" width="9" height="56" rx="2"/><rect x="99" y="60" width="9" height="56" rx="2"/>
-        <rect x="48" y="72" width="68" height="7" rx="2"/>
-        <rect x="77" y="60" width="10" height="12"/>
-        <path d="M38 51Q82 42 126 51L124 61Q82 54 40 61Z"/>
-      </g>
-      <g class="a-boat">
-        <path d="M244 104h72l-9 15h-56z" fill="#fff"/>
-        <rect x="258" y="89" width="38" height="15" rx="3" fill="#F2A497"/>
-        <rect x="282" y="77" width="9" height="12" fill="#F6D27A"/>
-        <circle cx="267" cy="96" r="2.5" fill="#fff"/><circle cx="277" cy="96" r="2.5" fill="#fff"/>
-      </g></g></svg>`,
+    /* 瀬戸內春天：倉敷白壁、渡輪、島上鳥居、油菜花、梅枝（2026-12-07 改用 ChatGPT 畫的插圖，裁成 360:140 壓縮成 JPG）。
+       白天、夜晚各一張，CSS 依明暗只顯示一張（兩張都 lazy，display:none 的那張不會下載） */
+    setouchi: `<img class="hero-art hero-img hero-day" src="img/hero_setouchi_spring.jpg" width="1080" height="420" alt="" loading="lazy" decoding="async">
+      <img class="hero-art hero-img hero-night" src="img/hero_setouchi_spring_night.jpg" width="1080" height="420" alt="" loading="lazy" decoding="async">`,
     // 其他目的地：山、太陽、小火車
     default: `<svg class="hero-art" viewBox="0 0 360 140" aria-hidden="true"><g stroke="#3E3A39" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
       ${HERO_STARS}<circle class="a-sun" cx="300" cy="38" r="17" fill="#F6D27A"/>
@@ -1615,13 +1630,13 @@
             return `<div class="sched-row" data-sid="${esc(s.id)}">
               <div class="sched-time">${s.start ? esc(s.start) + (s.end ? `<small>–${esc(s.end)}</small>` : "") : "<small>時間未定</small>"}</div>
               <div class="card-main"><div class="card-name">${p && p.must_go ? '<span class="star">★</span><span class="must-tag">必去</span>' : ""}${p ? placeLinkHtml(p.id, esc(schedName(s))) : placeLinks(esc(schedName(s)))}</div>
-                ${sub || clBadge ? `<div class="card-sub">${clBadge}${sub}${p ? cautionBadges(p) : ""}</div>` : ""}
+                ${sub || clBadge ? `<div class="card-sub">${clBadge}${sub}${p ? cautionBadges(p, 2) : ""}</div>` : ""}
                 ${s.url ? `<a class="sched-link" href="${esc(s.url)}" target="_blank" rel="noopener" data-go>🔗 打開連結</a>` : ""}${schedToolHtml(s)}</div>
               <button class="sched-edit" aria-label="編輯這一項">✏️</button>
-              ${go ? `<a class="go-btn" href="${esc(L_.navUrl(go))}" target="_blank" rel="noopener" title="導航" data-go>🧭</a>` : ""}
+              ${go ? `<a class="go-btn" href="${esc(L_.navUrl(go))}" target="_blank" rel="noopener" title="導航" data-go>${IC("nav")}</a>` : ""}
             </div>`;
           }).join("") || (daySorted(date).some(s => s.pin) ? "" : '<div class="small sched-empty">（這天還沒有安排）</div>')}
-        </div>`).join("") : '<div class="empty">還沒有排程。按「＋ 新增行程」開始。</div>'}`;
+        </div>`).join("") : emptyHtml("還沒有排程。按「＋ 新增行程」開始，或到「推薦」分頁找附近的地點。")}`;
     // 選了某一天：把那天的日期鈕捲到看得到的地方（2026-12-05 UI 評估 #15）
     const onTab = schedDay && $("#scheduleView .day-tabs .chip.on");
     if (onTab) { const bar = onTab.parentElement; bar.scrollLeft = onTab.offsetLeft - (bar.clientWidth - onTab.offsetWidth) / 2; }
@@ -1796,7 +1811,7 @@
         ${t.content ? `<div class="tool-content">${placeLinks(linkify(t.content))}</div>` : ""}
         ${t.source ? `<p class="small">來源：${t.source_url ? `<a href="${esc(t.source_url)}" target="_blank" rel="noopener">${esc(t.source)}</a>` : esc(t.source)}</p>` : ""}
         <div class="tool-foot"><button class="link-btn" data-t="edit">編輯</button></div>
-      </details>`).join("") : '<div class="empty">還沒有工具。按「＋ 新增工具」開始。</div>'}`;
+      </details>`).join("") : emptyHtml("還沒有工具。按「＋ 新增工具」，把會用到的 App、網站和清單記下來。")}`;
     // 私人空間的圖：取臨時網址後顯示，點圖可開原圖；取不到（未登入、本機模式）就隱藏
     $("#toolsView").querySelectorAll("img[data-storage]").forEach(img => {
       window.Store.photoUrl(img.dataset.storage).then(u => {
@@ -1957,20 +1972,18 @@
   function isStandalone() { return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
 
   /* 外觀，只存在這台裝置。兩個設定：
-     風格 tripapp.style：ehon＝繪本（預設）、classic＝經典
+     風格只剩繪本（2026-12-07 使用者決定收掉「經典」）；舊的 tripapp.style 設定不再讀
      明暗 tripapp.theme：auto＝跟隨系統、light、dark
      index.html 開頭有同樣的判斷，畫面出現前先套用 */
-  const STYLES = [["ehon", "繪本"], ["classic", "經典"]];
   const MODES = [["auto", "跟隨系統"], ["light", "淺色"], ["dark", "深色"]];
   const EHON_FONT = "https://fonts.googleapis.com/css2?family=Huninn&display=swap";
-  function styleNow() { return LS.get("tripapp.style", "ehon") === "classic" ? "classic" : "ehon"; }
   function modeNow() { const t = LS.get("tripapp.theme", "auto"); return t === "light" || t === "dark" ? t : "auto"; }
   const darkMq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
   function applyTheme() {
-    const root = document.documentElement, style = styleNow(), mode = modeNow();
-    root.setAttribute("data-style", style);
+    const root = document.documentElement, mode = modeNow();
+    root.setAttribute("data-style", "ehon");
     if (mode === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", mode);
-    if (style === "ehon" && !document.getElementById("ehonFont")) {
+    if (!document.getElementById("ehonFont")) {
       const l = document.createElement("link");
       l.rel = "stylesheet"; l.id = "ehonFont"; l.href = EHON_FONT;
       document.head.appendChild(l);
@@ -1978,7 +1991,7 @@
     // 手機狀態列顏色跟著外觀
     const dark = mode === "dark" || (mode === "auto" && darkMq && darkMq.matches);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = style === "ehon" ? (dark ? "#24211F" : "#FFFCF6") : "#b3433f";
+    if (meta) meta.content = dark ? "#24211F" : "#FFFCF6";
   }
   applyTheme();
   if (darkMq && darkMq.addEventListener) darkMq.addEventListener("change", applyTheme);
@@ -2017,11 +2030,9 @@
       </div>
       <div class="panel">
         <h3>外觀</h3>
-        <div class="f-title">風格</div>
-        <div class="chips">${STYLES.map(([v, label]) => `<button class="chip ${styleNow() === v ? "on" : ""}" data-m="style" data-v="${v}">${label}</button>`).join("")}</div>
-        <div class="f-title theme-gap">明暗</div>
+        <div class="f-title">明暗</div>
         <div class="chips">${MODES.map(([v, label]) => `<button class="chip ${modeNow() === v ? "on" : ""}" data-m="theme" data-v="${v}">${label}</button>`).join("")}</div>
-        <p class="small">繪本：粗線框、圓角、手繪插圖；經典：原本的樣子。只存在這台裝置。</p>
+        <p class="small">只存在這台裝置。</p>
       </div>
       <div class="panel">
         <h3>安裝到手機主畫面</h3>
@@ -2038,7 +2049,7 @@
     if (m === "refresh") { await window.Store.refresh(); toast("已重新同步"); }
     if (m === "logout") { if (confirm("確定要登出？")) await window.Store.signOut(); }
     if (m === "install" && installEvt) { installEvt.prompt(); installEvt = null; }
-    if (m === "style" || m === "theme") { LS.set("tripapp." + m, b.dataset.v); applyTheme(); renderMore(); }
+    if (m === "theme") { LS.set("tripapp." + m, b.dataset.v); applyTheme(); renderMore(); }
     if (m === "trips") openTrips();
     if (m === "pick") openPicker();
     if (m === "add") addItem();

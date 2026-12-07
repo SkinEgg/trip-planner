@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>旅行決策</title>
 <meta name="description" content="旅行候選地點的篩選與地圖判斷工具">
-<meta name="theme-color" content="#b3433f">
+<meta name="theme-color" content="#FFFCF6">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -15,14 +15,13 @@
 <meta name="apple-mobile-web-app-title" content="旅行決策">
 <script>
   // 外觀：在畫面出現前先套用，避免閃一下別的顏色
-  // 風格 tripapp.style：ehon＝繪本（預設）、classic＝經典；明暗 tripapp.theme：auto＝跟隨系統、light、dark
+  // 風格只剩繪本（2026-12-07 收掉經典）；明暗 tripapp.theme：auto＝跟隨系統、light、dark
   (function () {
-    var s = "ehon", t = "auto", root = document.documentElement;
-    try { s = JSON.parse(localStorage.getItem("tripapp.style")) || "ehon"; t = JSON.parse(localStorage.getItem("tripapp.theme")) || "auto"; } catch (e) { }
-    if (s !== "classic") s = "ehon";
-    root.setAttribute("data-style", s);
+    var t = "auto", root = document.documentElement;
+    try { t = JSON.parse(localStorage.getItem("tripapp.theme")) || "auto"; } catch (e) { }
+    root.setAttribute("data-style", "ehon");
     if (t === "light" || t === "dark") root.setAttribute("data-theme", t);
-    if (s === "ehon") document.write('<link rel="stylesheet" id="ehonFont" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">');
+    document.write('<link rel="stylesheet" id="ehonFont" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">');
   })();
 </script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
@@ -121,6 +120,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script src="js/config.js"></script>
 <script src="data/photos.js"></script>
+<script src="js/icons.js"></script>
 <script src="js/logic.js"></script>
 <script src="js/store.js"></script>
 <script src="js/app.js"></script>
