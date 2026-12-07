@@ -639,3 +639,46 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .leaflet-tile-pane { filter: brightness(.68) saturate(.85); } }
 /* 窄螢幕：上方的同步狀態只留圖示（完整文字在 title） */
 @media (max-width: 420px) { .sync-pill .sp-tx { display: none; } }
+
+/* ---------- 2026-12-07 美術改版：SVG 圖示、標記分級、插圖、空白狀態 ---------- */
+/* 線條圖示（js/icons.js）：大小跟著字，顏色跟著文字 */
+.ic { width: 1.15em; height: 1.15em; vertical-align: -.2em; flex-shrink: 0; }
+.chip .ic, .btn .ic, .link-btn .ic, .lg-type .ic, .card-goals .ic, .card-sub .nowrap .ic, .ref-popup .ic { margin-right: 4px; }
+.lg-type { display: flex; align-items: center; }
+.bottom-nav button span .ic { width: 22px; height: 22px; vertical-align: 0; }
+.bottom-nav button span { filter: none; }
+.go-btn .ic { width: 21px; height: 21px; }
+
+/* 卡片左邊：依大類換底色的小圓（風景綠、購物黃、餐廳珊瑚） */
+.card-icon { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: var(--e-thin); background: var(--e-gray); color: var(--e-on); }
+.card-icon .ic { width: 22px; height: 22px; vertical-align: 0; }
+.card-icon.ci-sight, .card-icon.ci-matcha { background: var(--e-green); }
+.card-icon.ci-shop { background: var(--e-yellow); }
+.card-icon.ci-food { background: var(--e-coral); }
+.card-icon.ci-ginkgo { background: #FFF6D6; }
+.card-icon.ci-ginkgo svg { width: 24px; height: 24px; }
+
+/* 地圖標記裡的圖示（白色線條） */
+.pin .ic { width: 17px; height: 17px; vertical-align: 0; }
+.pin.matcha .ic { width: 22px; height: 22px; }
+
+/* 標記分級：紅＝這天去不了（實心，公休卡片淡化時也保持清楚）；黃褐＝要先安排或確認；灰＝參考；＋N＝其餘收起 */
+.badge { display: inline-flex; align-items: center; gap: 3px; }
+.badge .ic { width: 13px; height: 13px; vertical-align: 0; }
+[data-style="ehon"] .b-closed { background: var(--bad); color: var(--card); box-shadow: inset 0 0 0 1.5px var(--e-stroke); }
+[data-style="ehon"] .b-info { background: var(--e-gray); }
+[data-style="ehon"] .b-more { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); }
+
+/* 行程頂部插圖（圖片版）：白天、夜晚各一張，依明暗只顯示一張 */
+.hero-img { aspect-ratio: 360 / 140; object-fit: cover; background: var(--e-sky); }
+.hero-night { display: none; }
+:root[data-theme="dark"] .hero-day { display: none; }
+:root[data-theme="dark"] .hero-night { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hero-day { display: none; }
+  :root:not([data-theme="light"]) .hero-night { display: block; }
+}
+
+/* 空白狀態：小插圖＋引導文字 */
+.empty-art { display: block; width: 136px; height: auto; margin: 0 auto 12px; border-radius: 18px; border: var(--e-thin); }
+.empty p { max-width: 290px; margin: 0 auto 12px; line-height: 1.6; text-wrap: balance; }
