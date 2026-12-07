@@ -71,7 +71,9 @@
      - 不要「散步・室內」這種複合標籤，一個標籤一個意思。
      - 還沒重新分類的舊資料（「風景／神社寺院」這種）照下面的 LEGACY 自動對應，畫面一樣能用。
      - class_src 是「AI暫填」時，詳情頁會標出來；使用者在 App 裡改過分類就清掉。 */
-  const FOOD_TYPES = ["拉麵", "和食", "燒肉", "居酒屋", "西餐", "咖啡", "甜點", "小吃"];
+  // 茶飲、中華、異國：使用者 2026-12-07 加的（中華、異國參考 Google Maps 的店家類別：中華料理店／インド・中東・ブラジル料理店）
+  const FOOD_TYPES = ["拉麵", "和食", "燒肉", "居酒屋", "西餐", "中華", "異國", "咖啡", "茶飲", "甜點", "小吃"];
+  const LIGHT_FOOD = ["咖啡", "茶飲", "甜點"];
   // 行動：id 沿用舊的大類 id（篩選設定、卡片顏色都認得）
   const GROUPS = [
     { id: "sight", label: "散步", subs: [] },
@@ -90,7 +92,7 @@
   }
   const cleanName = item => ((item.name || "") + " " + (item.name_clean || "")).replace(/（[^）]*）|\([^)]*\)/g, "");
   // 舊格式（風景／購物／餐廳＋細類）的對應
-  const LEGACY_FOOD = { "拉麵": "拉麵", "咖啡": "咖啡", "茶飲": "咖啡", "甜點": "甜點", "小吃": "小吃" };
+  const LEGACY_FOOD = { "拉麵": "拉麵", "咖啡": "咖啡", "茶飲": "茶飲", "甜點": "甜點", "小吃": "小吃" };
   const LEGACY_TRAIT = { "自然公園": "自然", "季節活動": "活動", "百貨商場": "百貨", "工藝器物": "工藝", "生活雜貨": "雜貨", "伴手禮": "伴手禮", "古董二手": "古董", "選物服飾": "服飾" };
   const isFoodCat = c => deriveIsFood(c);
   function groupKind(item) { return isFoodCat(item.category) ? "food" : "spot"; }
@@ -145,7 +147,7 @@
   }
 
   /* 圖示（js/icons.js 的名稱）：餐廳依業態；景點依第一個有圖示的性質，地標再依名稱細分（2026-12-05 UI 評估 #21） */
-  const FOOD_ICON = { "拉麵": "ramen", "和食": "meal", "燒肉": "grill", "居酒屋": "lantern", "西餐": "cutlery", "咖啡": "coffee", "甜點": "dango", "小吃": "onigiri" };
+  const FOOD_ICON = { "拉麵": "ramen", "和食": "meal", "燒肉": "grill", "居酒屋": "lantern", "西餐": "cutlery", "中華": "dumpling", "異國": "globe", "咖啡": "coffee", "茶飲": "tea", "甜點": "dango", "小吃": "onigiri" };
   const TRAIT_ICON = { "神社": "shrine", "寺院": "shrine", "古蹟": "castle", "自然": "park", "公園": "park", "美術館": "art", "博物館": "museum", "活動": "festival",
     "百貨": "store", "商店街": "bag", "工藝": "craft", "伴手禮": "gift", "雜貨": "bag", "服飾": "shirt", "古董": "book" };
   const LANDMARK_ICON = [[/橋/, "bridge"], [/大学|大學|university/i, "school"], [/城/, "castle"], [/川舟|舟|遊覧船|クルーズ/, "boat"], [/丘|展望/, "view"]];
@@ -365,7 +367,8 @@
     ["拉麵", "拉面", "ラーメン", "らーめん"], ["咖啡", "コーヒー", "珈琲", "カフェ", "cafe"],
     ["烏龍麵", "うどん", "烏冬"], ["關東煮", "おでん"], ["燒肉", "焼肉", "やきにく"],
     ["爐端燒", "炉端焼", "炉ばた焼", "ろばた"], ["麵包", "パン"], ["伴手禮", "お土産", "おみやげ", "土産"],
-    ["溫泉", "温泉", "おんせん"], ["錢湯", "銭湯"], ["甜點", "スイーツ"], ["可樂餅", "コロッケ"], ["抹茶", "まっちゃ"]
+    ["溫泉", "温泉", "おんせん"], ["錢湯", "銭湯"], ["甜點", "スイーツ"], ["可樂餅", "コロッケ"], ["抹茶", "まっちゃ"],
+    ["中華", "中華料理", "中国料理"], ["紅茶", "ティー", "tea"]
   ].map(g => g.map(norm));
   function searchVariants(q) {
     const out = new Set([q]);
@@ -413,8 +416,8 @@
   const SUGGEST = [
     { id: "walk", label: "散步", test: it => actsOf(it).includes("sight") },
     { id: "shop", label: "購物", test: it => actsOf(it).includes("shop") },
-    { id: "meal", label: "用餐", test: it => groupKind(it) === "food" && !["咖啡", "甜點"].includes(foodType(it)) },
-    { id: "snack", label: "點心", test: it => groupKind(it) === "food" && ["咖啡", "甜點", "小吃"].includes(foodType(it)) },
+    { id: "meal", label: "用餐", test: it => groupKind(it) === "food" && !LIGHT_FOOD.includes(foodType(it)) },
+    { id: "snack", label: "點心", test: it => groupKind(it) === "food" && [...LIGHT_FOOD, "小吃"].includes(foodType(it)) },
     { id: "hot", label: "社群熱推", test: hasHot }
   ];
 
