@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.07b";
+  const APP_VERSION = "2026.12.07c";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -64,6 +64,10 @@
   const SUGGEST_KEY = { shop: "bag", meal: "ramen", snack: "dango", "walk-out": "park", "walk-in": "store", hot: "hot" };
   // 下方分頁的圖示
   const NAV_KEY = { map: "map", list: "list", schedule: "calendar", rec: "sparkle", tools: "toolbox", more: "more" };
+  // 右上角同步狀態的開頭符號（Store 的狀態文字是「💾 本機模式」這種格式）
+  const SYNC_KEY = { "💾": "device", "⏳": "sync", "📴": "cloud-off", "🔒": "lock", "⚠️": "warning", "☁️": "cloud" };
+  // 上方日期按鈕
+  { const db = document.querySelector("#dateBtn .db-ic"); if (db) db.innerHTML = IC("calendar"); }
   document.querySelectorAll(".bottom-nav [data-tab]").forEach(b => { const s = b.querySelector("span"); if (s && NAV_KEY[b.dataset.tab]) s.innerHTML = IC(NAV_KEY[b.dataset.tab]); });
   // 卡片左邊的圖示：依大類換底色的小圓（風景綠、購物黃、餐廳珊瑚；抹茶另外用綠）
   function cardIcon(it) {
@@ -131,7 +135,7 @@
   function closedInfo(it) {
     const c = L_.closedOn(it, state.date);
     if (c.level === "closed") return { cls: "b-closed", text: c.text === "公休" ? dayWord() + "公休" : c.text, dim: true };
-    if (c.level === "gone") return { cls: "b-closed", text: "⚠️ " + c.text, dim: true };
+    if (c.level === "gone") return { cls: "b-closed", text: c.text, dim: true };
     if (c.level === "maybe") return { cls: "b-maybe", text: c.text === "可能公休" ? dayWord() + "可能公休" : c.text, dim: false };
     // 判斷不出來的不要看起來像有開（2026-12-03 測試 C-02）
     if (c.level === "unknown") return { cls: "b-unk", text: "營業未確認", dim: false };
@@ -242,7 +246,7 @@
     $("#dateBtn").classList.toggle("not-today", !L_.sameDay(state.date, today()));
     // 窄螢幕只顯示圖示（2026-12-05 UI 評估 #23）：「💾 本機模式」拆成圖示＋文字，完整文字放 title
     const st = window.Store.status.text || "", sp = st.indexOf(" ");
-    $("#syncPill").innerHTML = sp > 0 ? `<span class="sp-ic">${esc(st.slice(0, sp))}</span><span class="sp-tx"> ${esc(st.slice(sp + 1))}</span>` : esc(st);
+    $("#syncPill").innerHTML = sp > 0 ? `<span class="sp-ic">${SYNC_KEY[st.slice(0, sp)] ? IC(SYNC_KEY[st.slice(0, sp)]) : esc(st.slice(0, sp))}</span><span class="sp-tx"> ${esc(st.slice(sp + 1))}</span>` : esc(st);
     $("#syncPill").title = st;
     const groupsPresent = new Set(tripItems().map(L_.groupOf));
     const n = activeFilterCount();
@@ -306,7 +310,7 @@
     const sub = L_.subOf(it);
     const skipUnk = c && c.cls === "b-unk" && (cautions.includes("店休要確認") || NO_HOURS_SUB.includes(sub) || (sub === "街道地標" && !it.hours));
     if (c && !skipUnk) {
-      const text = c.text.replace(/^⚠️\s*/, "");
+      const text = c.text;
       out.push(c.cls === "b-closed" ? { tier: 0, cls: "b-closed", icon: "closed", text }
         : c.cls === "b-maybe" ? { tier: 1, cls: "b-maybe", icon: "closed", text }
         : { tier: 2, cls: "b-unk", icon: "question", text });
@@ -361,7 +365,7 @@
     // 距離、社群熱推、餐飲分數排序不分組，最前面就是最近／最常被提到的／分數最高的（餐飲 2026-12-03 起）
     const grouped = sort !== "dist" && sort !== "repeat" && sort !== "food";
     const sortNote = state.sort === "dist"
-      ? (state.me ? ` · 依直線距離 <button class="link-btn" data-relocate>📍 更新位置</button>` : " · 取得位置中…（暫依類型排序）")
+      ? (state.me ? ` · 依直線距離 <button class="link-btn" data-relocate>${IC("pin")}更新位置</button>` : " · 取得位置中…（暫依類型排序）")
       : sort === "rec" ? " · 必去優先，再依餐飲分數"
       : sort === "food" ? " · 餐飲分數高→低（沒有評分的排最後）"
       : sort === "repeat" ? " · 社群熱推重複多→少（沒有重複的排最後）"
@@ -369,11 +373,11 @@
     const toggleAll = grouped && list.length ? ` · <button class="link-btn" data-expand="1">全部展開</button> <button class="link-btn" data-expand="0">全部收合</button>` : "";
     // 有篩選條件時直接在清單上方給「清除篩選」（篩選會一直保留，2026-12-03 測試 C12）
     const nf = activeFilterCount() + (state.f.must ? 1 : 0) + state.f.groups.length;
-    const clr = nf ? ` · <button class="link-btn" data-clrf>✕ 清除篩選（${nf}）</button>` : "";
+    const clr = nf ? ` · <button class="link-btn" data-clrf>${IC("close")}清除篩選（${nf}）</button>` : "";
     $("#listCount").innerHTML = `${list.length} 筆${list.length !== total ? `（共 ${total} 筆）` : ""}${clr}${sortNote}${toggleAll}`;
 
     if (!tripItems().length) {
-      $("#list").innerHTML = emptyHtml("這個旅程還沒有地點。", `<button class="btn" data-pick>📚 從地點資料庫加入</button>`); return;
+      $("#list").innerHTML = emptyHtml("這個旅程還沒有地點。", `<button class="btn" data-pick>${IC("book")}從地點資料庫加入</button>`); return;
     }
     if (!list.length) { $("#list").innerHTML = emptyHtml("沒找到符合的地點。試試其他分類，或清除篩選、搜尋。"); return; }
     if (!grouped) { $("#list").innerHTML = list.map(it => cardHtml(it, ranks, true)).join(""); return; }
@@ -408,7 +412,7 @@
           return head + cardHtml(it, ranks, true);
         }).join("");
         return `<details class="lg lg-st" data-k="${esc(sk)}" ${isOpen(sk, single) ? "open" : ""}>
-          <summary><span class="lg-name">🚉 ${esc(s.name)}</span><span class="lg-n">${s.n}</span></summary>${cards}</details>`;
+          <summary><span class="lg-name">${IC("station")}${esc(s.name)}</span><span class="lg-n">${s.n}</span></summary>${cards}</details>`;
       }).join("");
       return `<details class="lg lg-muni" data-k="${esc(mk)}" ${isOpen(mk, true) ? "open" : ""}>
         <summary><span class="lg-name">${esc(m.name)}</span>${prefs.size > 1 ? `<span class="lg-pref">${esc(m.pref)}</span>` : ""}<span class="lg-n">${m.n}</span></summary>
@@ -474,12 +478,12 @@
     // 圖例（2026-12-05 UI 評估 #13）
     const lg = document.createElement("div");
     lg.className = "map-legend";
-    lg.innerHTML = `<button class="map-legend-btn" aria-expanded="false">ⓘ 圖例</button>
+    lg.innerHTML = `<button class="map-legend-btn" aria-expanded="false">${IC("info")}圖例</button>
       <div class="map-legend-body" hidden>
         <div><span class="pin pin-good lg-pin">8</span><span class="pin pin-mid lg-pin">7.6</span><span class="pin pin-low lg-pin">7</span> 餐廳＝餐飲分數；綠＝目前列出的餐廳前 1/3、黃＝中間、灰＝後 1/3</div>
         <div><span class="pin sq pin-low lg-pin">${IC("shrine")}</span> 其他地點（圖示＝類型）</div>
         <div><span class="pin cluster lg-pin">5</span> 這附近有 5 個地點，點一下放大</div>
-        <div>半透明＝「查看日期」那天公休；★＝必去；🏠＝住宿</div>
+        <div>半透明＝「查看日期」那天公休；★＝必去；${IC("home")}＝住宿</div>
       </div>`;
     L.DomEvent.disableClickPropagation(lg);
     lg.querySelector("button").addEventListener("click", () => {
@@ -508,9 +512,9 @@
     const base = tripBase();
     if (base && Array.isArray(base.coord)) {
       // 住宿據點：固定顯示，不受篩選影響
-      const icon = L.divIcon({ html: '<div class="pin base-pin">🏠</div>', className: "", iconSize: [30, 30], iconAnchor: [15, 15] });
+      const icon = L.divIcon({ html: `<div class="pin base-pin">${IC("home")}</div>`, className: "", iconSize: [30, 30], iconAnchor: [15, 15] });
       L.marker(base.coord, { icon, title: "住宿：" + base.name, zIndexOffset: 700, keyboard: false }).addTo(markerLayer)
-        .bindPopup(`<div class="ref-popup"><b>🏠 住宿：${esc(base.name)}</b><div class="row"><a href="${esc(L_.navUrl(base))}" target="_blank" rel="noopener">${IC("nav")}導航</a>${base.maps_url ? `<a href="${esc(base.maps_url)}" target="_blank" rel="noopener">詳細資料</a>` : ""}</div></div>`, { offset: [0, -8] });
+        .bindPopup(`<div class="ref-popup"><b>${IC("home")}住宿：${esc(base.name)}</b><div class="row"><a href="${esc(L_.navUrl(base))}" target="_blank" rel="noopener">${IC("nav")}導航</a>${base.maps_url ? `<a href="${esc(base.maps_url)}" target="_blank" rel="noopener">詳細資料</a>` : ""}</div></div>`, { offset: [0, -8] });
     }
     const list = filtered();
     const ranks = rankMap(list);
@@ -594,7 +598,7 @@
     const lat = latlng.lat.toFixed(5), lng = latlng.lng.toFixed(5);
     const box = document.createElement("div");
     box.className = "ref-popup";
-    box.innerHTML = `<b>📍 臨時參考點</b><div style="color:#777;font-size:12px">再點一次藍點可取消；不會存進資料</div>
+    box.innerHTML = `<b>${IC("pin")}臨時參考點</b><div style="color:#777;font-size:12px">再點一次藍點可取消；不會存進資料</div>
       <div class="row"><a href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}" target="_blank" rel="noopener">Google Maps</a><button type="button">移除</button></div>`;
     box.querySelector("button").addEventListener("click", ev => { ev.stopPropagation(); removeRefPin(); });
     if (refPopup) map.closePopup(refPopup);
@@ -663,7 +667,7 @@
     const goalCount = {};
     items.filter(it => !it.archived || f.showArchived).forEach(it => L_.goalList(it).forEach(g => { goalCount[g.name] = (goalCount[g.name] || 0) + 1; }));
     const goals = Object.keys(goalCount).sort((a, b) => goalCount[b] - goalCount[a] || a.localeCompare(b, "zh-Hant"));
-    const chip = (kind, v, label, on, extra) => `<button class="chip ${on ? "on" : ""}" data-f="${kind}" data-v="${esc(v)}" ${extra || ""}>${esc(label)}</button>`;
+    const chip = (kind, v, label, on, extra, ic) => `<button class="chip ${on ? "on" : ""}" data-f="${kind}" data-v="${esc(v)}" ${extra || ""}>${ic ? IC(ic) : ""}${esc(label)}</button>`;
     // 地區三層：都道府縣 → 選了才展開區市 → 選了區市才展開車站；都依地點數多→少排列，標上筆數
     const visible = items.filter(it => !it.archived || f.showArchived);
     const countBy = (keyFn, filterFn) => {
@@ -687,7 +691,7 @@
     const catHtml = L_.GROUPS.filter(g => items.some(it => L_.groupOf(it) === g.id)).map(g => {
       const present = g.subs.filter(s => items.some(it => L_.groupOf(it) === g.id && L_.subOf(it) === s));
       return `<div class="cat-group">
-        ${chip("groups", g.id, g.icon + " " + g.label, f.groups.includes(g.id))}
+        ${chip("groups", g.id, g.label, f.groups.includes(g.id), "", L_.GROUP_KEY[g.id])}
         <div class="chips cat-subs">${present.map(s => chip("subs", s, s, f.subs.includes(s), `data-g="${g.id}"`)).join("")}</div>
       </div>`;
     }).join("");
@@ -700,10 +704,10 @@
     }).join("")}</div>` : "";
     const count = filtered().length;
     return `
-      <div class="sheet-head"><h2>篩選</h2><button class="icon-btn" data-close aria-label="關閉">✕</button></div>
+      <div class="sheet-head"><h2>篩選</h2><button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button></div>
       <div class="f-sec">
         <div class="f-title">日期與營業<button data-f="today">回到今天</button></div>
-        <div class="f-row"><span>查看日期</span><button class="chip" data-f="date">📅 ${esc(L_.dateLabel(state.date))}</button></div>
+        <div class="f-row"><span>查看日期</span><button class="chip" data-f="date">${IC("calendar")}${esc(L_.dateLabel(state.date))}</button></div>
         ${dayChips}
         ${sw("hideClosed", "隱藏這天公休的地點")}
         <div class="small">公休只依資料裡寫得明確的規則判斷；寫法模糊的標示「可能公休」，不會被隱藏。</div>
@@ -713,7 +717,7 @@
         ${sw("showArchived", "顯示已封存")}
       </div>
       ${goals.length ? `<div class="f-sec">
-        <div class="f-title">🎯 目標${f.goals.length ? '<button data-f="clr-goals">清除</button>' : ""}</div>
+        <div class="f-title"><span>${IC("target")}目標</span>${f.goals.length ? '<button data-f="clr-goals">清除</button>' : ""}</div>
         <div class="chips">${goals.map(g => chip("goals", g, `${g} ${goalCount[g]}`, f.goals.includes(g))).join("")}</div>
       </div>` : ""}
       <div class="f-sec">
@@ -840,15 +844,15 @@
     // 目標：只是清單，不計分（2026-11-22）
     const goals = L_.goalList(it);
     const goalRows = goals.map(g => `<div class="goal-row">
-        <span class="goal">${g.done ? '<span title="已完成">✅ </span>' : ""}${esc(g.name)}</span>
-        <button class="goal-del" data-goal-del="${esc(g.name)}" aria-label="移除目標 ${esc(g.name)}">✕</button>
+        <span class="goal">${g.done ? `<span title="已完成">${IC("check")}</span>` : ""}${esc(g.name)}</span>
+        <button class="goal-del" data-goal-del="${esc(g.name)}" aria-label="移除目標 ${esc(g.name)}">${IC("close")}</button>
       </div>`).join("");
     const goalOptions = [...new Set(tripItems().flatMap(x => L_.goalList(x).map(g => g.name)))].filter(n => !goals.some(g => g.name === n));
     const badges = [
-      it.must_go ? '<span class="badge b-must">★ 必去</span>' : "",
+      it.must_go ? `<span class="badge b-must">${IC("star", "fill")}必去</span>` : "",
       it.archived ? '<span class="badge b-arch">已封存</span>' : "",
-      c ? `<span class="badge ${c.cls}">${esc(c.text)}</span>` : "",
-      { ok: "✅ 已驗證", partial: "🟡 部分驗證", warn: "🔴 未驗證／有疑慮", none: "" }[L_.verifyLevel(it.verify)]
+      c ? `<span class="badge ${c.cls}">${IC(c.cls === "b-unk" ? "question" : "closed")}${esc(c.text)}</span>` : "",
+      { ok: `<span class="vlv v-ok">${IC("verified")}已驗證</span>`, partial: `<span class="vlv v-partial">${IC("partial")}部分驗證</span>`, warn: `<span class="vlv v-warn">${IC("unverified")}未驗證／有疑慮</span>`, none: "" }[L_.verifyLevel(it.verify)]
     ].filter(Boolean).join(" ");
     /* 資訊欄（2026-12-07 排版調整）：標題在上、內容在下，內容用整個寬度，不再擠在窄欄裡一直換行。
        html 是已經處理好的字串 */
@@ -882,19 +886,19 @@
     sh.innerHTML = `
       <div class="sheet-head">
         <h2>${L_.isGinkgo(it) ? `<span class="ginkgo-inline">${GINKGO_SVG}</span>` : ""}${esc(nameOf(it))}</h2>
-        <button class="icon-btn" data-close aria-label="關閉">✕</button>
+        <button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button>
       </div>
       ${photoHtml}
       ${badges ? `<div class="status-line">${badges}</div>` : ""}
       ${it.region || it.category ? `<div class="d-meta">${[esc((it.region || "").split("／").join(" › ")), esc(it.category || "")].filter(Boolean).join("<span class=\"sep\">·</span>")}</div>` : ""}
       <div class="d-actions">
         <a class="btn primary" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener">${IC("nav")}導航</a>
-        <button class="btn ${it.must_go ? "must-on" : ""}" data-act="must">${it.must_go ? "★ 必去" : "☆ 必去"}</button>
+        <button class="btn ${it.must_go ? "must-on" : ""}" data-act="must">${IC("star", it.must_go ? "fill" : "")}必去</button>
         ${it.coord ? `<button class="btn" data-act="onmap">${IC("map")}地圖</button>` : ""}
-        <button class="btn" data-act="tosched">📅 排進行程</button>
+        <button class="btn" data-act="tosched">${IC("calendar")}排進行程</button>
       </div>
       <div class="d-block">
-        <div class="d-label">🎯 目標</div>
+        <div class="d-label">${IC("target")}目標</div>
         ${goalRows || '<div class="small" style="margin-bottom:8px">（未設定）</div>'}
         <input class="goal-add" data-edit="goal-add" list="goalOptions" placeholder="＋ 新增目標（可用、分隔多個）">
         <datalist id="goalOptions">${goalOptions.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
@@ -907,15 +911,15 @@
         <div class="kv">
           ${it.hours ? kv("營業時間", muteParens(it.hours)) : ""}${it.closed ? kv("公休", muteParens(it.closed)) : ""}${it.address ? kv("地址", esc(it.address)) : ""}${it.highlights ? kv("特色", highlightsHtml(it.highlights)) : ""}
         </div>
-        ${it.cautions ? `<div class="note-box caution"><b>⚠️ 注意事項</b>${esc(it.cautions)}</div>` : ""}
-        ${it.user_notes ? `<div class="note-box mine"><b>📝 我的備註</b>${esc(it.user_notes)}</div>` : ""}
-        <a class="maps-link" href="${esc(placeUrl)}" target="_blank" rel="noopener">🗺️ Google Maps 詳細資料（評論、照片、營業時間）</a>
-        ${(Array.isArray(it.links) ? it.links : []).filter(l => l && /^https?:\/\//.test(l.url || "")).map(l => `<a class="maps-link" href="${esc(l.url)}" target="_blank" rel="noopener">🔗 ${esc(l.label || l.url)} ↗</a>`).join("")}
+        ${it.cautions ? `<div class="note-box caution"><b>${IC("warning")}注意事項</b>${esc(it.cautions)}</div>` : ""}
+        ${it.user_notes ? `<div class="note-box mine"><b>${IC("note")}我的備註</b>${esc(it.user_notes)}</div>` : ""}
+        <a class="maps-link" href="${esc(placeUrl)}" target="_blank" rel="noopener">${IC("map")}Google Maps 詳細資料（評論、照片、營業時間）</a>
+        ${(Array.isArray(it.links) ? it.links : []).filter(l => l && /^https?:\/\//.test(l.url || "")).map(l => `<a class="maps-link" href="${esc(l.url)}" target="_blank" rel="noopener">${IC("external")}${esc(l.label || l.url)}</a>`).join("")}
         ${(it.tags || []).length ? `<div class="tags" style="margin-top:10px">${it.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>` : ""}
       </div>
       <details class="more"><summary>查證筆記與來源</summary>
         <div class="small">
-          ${it.notes ? `<p>🔎 ${esc(it.notes)}</p>` : ""}
+          ${it.notes ? `<p>${IC("search")}${esc(it.notes)}</p>` : ""}
           ${it.gm_note ? `<p>Google：${esc(it.gm_note)}</p>` : ""}
           ${it.tabelog_note ? `<p>Tabelog：${esc(it.tabelog_note)}</p>` : ""}
           ${it.verify ? `<p>驗證：${esc(it.verify)}</p>` : ""}
@@ -925,7 +929,7 @@
           ${it.archived && it.archive_reason ? `<p>封存原因：${esc(it.archive_reason)}（${esc(it.archive_date || "")}）</p>` : ""}
         </div>
       </details>
-      <details class="more"><summary>✏️ 編輯資料</summary>
+      <details class="more"><summary>${IC("edit")}編輯資料</summary>
         <div class="edit-grid">
           ${field("region", "地區（縣市／區市／車站）")}${categoryField(it)}${field("tags", "標籤（用、分隔）")}
           ${field("hours", "營業時間")}${field("closed", "公休日")}${field("address", "地址")}
@@ -936,7 +940,7 @@
         <p class="small">改完離開欄位就會儲存。</p>
       </details>
       <div class="d-block">
-        <button class="btn danger" style="width:100%" data-act="archive">${it.archived ? "↩️ 取消封存" : "🗄️ 封存（不想去了）"}</button>
+        <button class="btn danger" style="width:100%" data-act="archive">${it.archived ? IC("unarchive") + "取消封存" : IC("archive") + "封存（不想去了）"}</button>
         <button class="btn" style="width:100%;margin-top:8px" data-act="untrip">從「${esc(tripCfg().name)}」移除（地點資料保留）</button>
       </div>`;
     sh.querySelectorAll("details").forEach((d, i) => { if (openState[i]) d.open = true; });
@@ -1036,7 +1040,7 @@
     const S = window.Store, c = tripCounts();
     const ym = ymd(new Date()).slice(0, 7);
     $("#tripSheet").innerHTML = `
-      <div class="sheet-head"><h2>旅程</h2><button class="icon-btn" data-close aria-label="關閉">✕</button></div>
+      <div class="sheet-head"><h2>旅程</h2><button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button></div>
       <p class="small">每個旅程有自己的清單。目標、必去、封存只算在那個旅程；地點的查證資料所有旅程共用。</p>
       <div class="trip-list">${S.trips().map(t => `<button class="trip-row ${t.id === state.trip ? "on" : ""}" data-trip="${esc(t.id)}">
           <span class="trip-name">${esc(t.name)}</span><span class="small">${c[t.id] || 0} 個地點</span></button>`).join("")}</div>
@@ -1095,7 +1099,7 @@
     showOverlay("pick");
     pickQ = "";
     $("#pickSheet").innerHTML = `
-      <div class="sheet-head"><h2>從地點資料庫加入</h2><button class="icon-btn" data-close aria-label="關閉">✕</button></div>
+      <div class="sheet-head"><h2>從地點資料庫加入</h2><button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button></div>
       <p class="small" id="pickNote"></p>
       <input class="pick-search" type="search" placeholder="搜尋名稱、地區、類型、地址…" data-pick-q>
       <div id="pickList"></div>`;
@@ -1210,13 +1214,13 @@
     const b = tripBase();
     if (!b) return "";
     const times = [b.checkin ? "入住 " + b.checkin : "", b.checkout ? "退房 " + b.checkout : ""].filter(Boolean).join("／");
-    const dist = state.me && Array.isArray(b.coord) ? `📍 ${L_.fmtDistance(L_.distanceM(state.me, b.coord))} · 約 ${L_.travelMinutes(state.me, b.coord)} 分` : "";
+    const dist = state.me && Array.isArray(b.coord) ? `${IC("pin")}${L_.fmtDistance(L_.distanceM(state.me, b.coord))} · 約 ${L_.travelMinutes(state.me, b.coord)} 分` : "";
     return `<div class="panel base-card">
-      <div class="base-icon">🏠</div>
+      <div class="base-icon">${IC("home")}</div>
       <div class="card-main"><div class="base-label">住宿據點</div>
         <div class="card-name">${esc(b.name)}</div>
         ${[b.address, times, dist].filter(Boolean).map(x => `<div class="card-sub">${esc(x)}</div>`).join("")}
-        ${b.maps_url ? `<a class="maps-link" href="${esc(b.maps_url)}" target="_blank" rel="noopener">在 Google Maps 查看詳細資料 ↗</a>` : ""}</div>
+        ${b.maps_url ? `<a class="maps-link" href="${esc(b.maps_url)}" target="_blank" rel="noopener">${IC("external")}在 Google Maps 查看詳細資料</a>` : ""}</div>
       <a class="go-btn" href="${esc(L_.navUrl(b))}" target="_blank" rel="noopener" title="導航回住宿" data-go>${IC("nav")}</a>
     </div>`;
   }
@@ -1298,7 +1302,7 @@
     const travelTxt = nx.travel != null ? `估計交通 ${nx.travel} 分（從${nx.fromLabel}）` : "交通時間未知，先抓 30 分";
     bar.hidden = false;
     bar.classList.toggle("urgent", urgent);
-    bar.innerHTML = `<b>⏰ ${esc(nx.item.start)} ${esc(schedName(nx.item))}</b><span>${urgent ? "該出發了！" : `建議 ${hm(nx.leaveAt)} 出發（還有 ${durText(now, nx.leaveAt)}）`}・${esc(travelTxt)}</span>`;
+    bar.innerHTML = `<b>${IC("alarm")}${esc(nx.item.start)} ${esc(schedName(nx.item))}</b><span>${urgent ? "該出發了！" : `建議 ${hm(nx.leaveAt)} 出發（還有 ${durText(now, nx.leaveAt)}）`}・${esc(travelTxt)}</span>`;
     if (urgent && remindOn()) notifyOnce(nx);
   }
   function notifyOnce(nx) {
@@ -1330,16 +1334,16 @@
     const now = new Date(), cur = currentPlan(now), nx = nextPlan(now);
     const free = !cur && (!nx || nx.leaveAt - now > FREE_GAP * 60000);
     let html = "";
-    if (cur) html += `<p>📍 <b>現在：${esc(schedName(cur))}</b>${cur.end ? `（到 ${esc(cur.end)}）` : ""}</p>`;
+    if (cur) html += `<p>${IC("pin")}<b>現在：${esc(schedName(cur))}</b>${cur.end ? `（到 ${esc(cur.end)}）` : ""}</p>`;
     if (nx) {
       const p = nx.place;
-      html += `<p>⏭ 下一個：<b>${esc(nx.item.start)} ${esc(schedName(nx.item))}</b>　建議 <b>${whenHm(nx.leaveAt)}</b> 出發
+      html += `<p>${IC("next")}下一個：<b>${esc(nx.item.start)} ${esc(schedName(nx.item))}</b>　建議 <b>${whenHm(nx.leaveAt)}</b> 出發
         <span class="small">（${nx.travel != null ? `估計交通 ${nx.travel} 分，從${esc(nx.fromLabel)}` : "交通時間未知，先抓 30 分"}）</span>
         ${p ? `<a class="link-btn" href="${esc(L_.navUrl(p))}" target="_blank" rel="noopener">${IC("nav")}導航</a>` : ""}</p>`;
     }
     // 不是今天的就只寫出發日期時間，避免和上方「距離出發還有…」（以日期算）差一天（2026-12-03 測試 C13）
     if (free) html += `<p class="free-q">${nx ? (L_.sameDay(nx.leaveAt, now) ? `離下個行程出發還有 ${durText(now, nx.leaveAt)}。` : "目前沒有進行中的行程。") : "現在沒有排程。"}
-      <button class="link-btn" data-torec>✨ 看附近推薦</button></p>`;
+      <button class="link-btn" data-torec>${IC("sparkle")}看附近推薦</button></p>`;
     return html || `<p class="small">還沒有排程。</p>`;
   }
   function renderNow() { const el = $("#nowCard"); if (el) el.innerHTML = nowHtml(); }
@@ -1365,7 +1369,7 @@
     if (!groups.length) return "";
     const allDone = groups.filter(g => g.done === g.rows.length).length;
     return `<details class="panel goal-panel" ${state.goalsOpen ? "open" : ""} data-goals>
-      <summary><b>🎯 目標清單</b><span class="small">${groups.length} 個目標・已完成 ${allDone}</span></summary>
+      <summary><b>${IC("target")}目標清單</b><span class="small">${groups.length} 個目標・已完成 ${allDone}</span></summary>
       <p class="small">點目標展開地點。打勾＝完成（不影響分數）。只要在一個地方完成的目標（例如買圍巾），按「整組完成」。「社群熱推」不是要完成的事，不列在這裡：在清單排序選「社群熱推多→少」，或到推薦分頁看附近的。</p>
       ${groups.map(gr => {
         const allOk = gr.done === gr.rows.length;
@@ -1374,15 +1378,15 @@
         const hint = gr.rows.length > 1 ? `最近：${nameOf(next.it)}${nd != null ? ` ${L_.fmtDistance(nd)}` : ""}` : nameOf(next.it);
         return `<details class="goal-grp ${allOk ? "all-done" : ""}" data-ggrp="${esc(gr.name)}" ${goalGrpOpen.has(gr.name) ? "open" : ""}>
         <summary class="goal-head">
-          <span class="goal-name">${allOk ? "✅ " : ""}${esc(gr.name)}
+          <span class="goal-name">${allOk ? IC("check") : ""}${esc(gr.name)}
             <span class="goal-hint">${esc(hint)}</span></span>
           <span class="small">${gr.rows.length > 1 ? `${gr.done}/${gr.rows.length} 處` : allOk ? "已完成" : "1 處"}</span>
           ${gr.rows.length > 1 ? `<button class="link-btn" data-gall="${esc(gr.name)}">${allOk ? "取消完成" : "整組完成"}</button>` : ""}
         </summary>
         ${gr.rows.map(({ it, g }) => `<div class="goal-item ${g.done ? "done" : ""}" data-id="${esc(it.id)}">
-          <button class="goal-check" data-gdone="${esc(g.name)}" aria-label="${g.done ? "取消完成" : "標記完成"}">${g.done ? "✅" : "⬜"}</button>
-          <div class="card-main"><div class="card-name">${it.must_go ? '<span class="star">★</span>' : ""}${esc(nameOf(it))}</div>
-            <div class="card-sub">${esc(L_.regionLabel(it))}${distOf(it) != null ? ` · 📍 ${L_.fmtDistance(distOf(it))}` : ""}</div></div>
+          <button class="goal-check" data-gdone="${esc(g.name)}" aria-label="${g.done ? "取消完成" : "標記完成"}">${g.done ? IC("box-check") : IC("box")}</button>
+          <div class="card-main"><div class="card-name">${it.must_go ? `<span class="star">${IC("star", "fill")}</span>` : ""}${esc(nameOf(it))}</div>
+            <div class="card-sub">${esc(L_.regionLabel(it))}${distOf(it) != null ? ` · ${IC("pin")}${L_.fmtDistance(distOf(it))}` : ""}</div></div>
           ${Array.isArray(it.coord) || it.address ? `<a class="go-btn" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener" title="導航" data-go>${IC("nav")}</a>` : ""}
         </div>`).join("")}
       </details>`;
@@ -1500,23 +1504,23 @@
   function recHtml() {
     const now = new Date(), cur = currentPlan(now), nx = nextPlan(now);
     let head = "";
-    if (cur) head += `<p>📍 現在：<b>${esc(schedName(cur))}</b>${cur.end ? `（到 ${esc(cur.end)}）` : ""}</p>`;
-    if (nx && nx.leaveAt - now < 12 * 3600000) head += `<p>⏭ 下一個：<b>${esc(nx.item.start)} ${esc(schedName(nx.item))}</b>，建議 <b>${whenHm(nx.leaveAt)}</b> 出發（還有 ${durText(now, nx.leaveAt)}）</p>`;
+    if (cur) head += `<p>${IC("pin")}現在：<b>${esc(schedName(cur))}</b>${cur.end ? `（到 ${esc(cur.end)}）` : ""}</p>`;
+    if (nx && nx.leaveAt - now < 12 * 3600000) head += `<p>${IC("next")}下一個：<b>${esc(nx.item.start)} ${esc(schedName(nx.item))}</b>，建議 <b>${whenHm(nx.leaveAt)}</b> 出發（還有 ${durText(now, nx.leaveAt)}）</p>`;
     const centers = recCenters();
     if (recCenter !== "me" && !centers.some(c => c.key === recCenter)) recCenter = "me";
-    const loc = recCenter !== "me" ? "" : state.me ? `📍 依目前位置（${hm(new Date(lastFix))} 更新）`
-      : recLocErr ? "⚠️ 拿不到位置（請在瀏覽器允許定位），可以改從下面選一個地方當中心" : "取得位置中…";
+    const loc = recCenter !== "me" ? "" : state.me ? `${IC("pin")}依目前位置（${hm(new Date(lastFix))} 更新）`
+      : recLocErr ? IC("warning") + "拿不到位置（請在瀏覽器允許定位），可以改從下面選一個地方當中心" : "取得位置中…";
     head += `<div class="rec-center"><label for="recCenterSel">以哪裡為中心</label>
       <select id="recCenterSel" data-center>
         <option value="me" ${recCenter === "me" ? "selected" : ""}>📍 我目前的位置</option>
         ${centers.map(c => `<option value="${esc(c.key)}" ${recCenter === c.key ? "selected" : ""}>${esc(c.label)}</option>`).join("")}
       </select></div>`;
     if (loc) head += `<p class="small">${loc} <button class="link-btn" data-relocate>更新位置</button></p>`;
-    if (!L_.sameDay(state.date, today())) head += `<p class="small">📅 依上方選的 <b>${L_.dateLabel(state.date)}</b> 排除公休（要看今天，點上方日期改回今天）。</p>`;
+    if (!L_.sameDay(state.date, today())) head += `<p class="small">${IC("calendar")}依上方選的 <b>${L_.dateLabel(state.date)}</b> 排除公休（要看今天，點上方日期改回今天）。</p>`;
     if (!recOrigin()) return head + (recLocErr ? emptyHtml("開啟位置資訊，或在上面選一個車站當中心，再找附近的地點。") : "");
 
     const goals = nearGoals();
-    let html = head + `<div class="panel"><h3>🎯 附近的目標</h3>
+    let html = head + `<div class="panel"><h3>${IC("target")}附近的目標</h3>
       ${goals.length ? `<div class="suggest-list">${goals.map(sgRowHtml).join("")}</div>`
         : `<p class="small">3 km 內沒有還沒完成目標的地點。</p>`}</div>`;
     html += `<div class="panel"><h3>想做什麼？</h3>
@@ -1547,7 +1551,7 @@
   // 行程的「推薦工具」：連到工具清單裡的一筆，點了跳到工具分頁並展開那一筆
   function schedToolHtml(s) {
     const t = s.tool_id && window.Store.tools().find(x => x.id === s.tool_id);
-    return t ? `<button type="button" class="sched-link sched-tool" data-tool="${esc(t.id)}">🧰 推薦工具：${esc(t.title || "（未命名）")}</button>` : "";
+    return t ? `<button type="button" class="sched-link sched-tool" data-tool="${esc(t.id)}">${IC("toolbox")}推薦工具：${esc(t.title || "（未命名）")}</button>` : "";
   }
   function openTool(id) {
     state.toolOpen = Object.assign({}, state.toolOpen, { [id]: true });
@@ -1623,8 +1627,8 @@
       <div class="panel now-card"><h3>現在</h3><div id="nowCard">${nowHtml()}</div></div>
       <div class="sched-tools">
         <button class="btn" data-s="add">＋ 新增行程</button>
-        <button class="btn" data-s="ics">📅 匯出到行事曆</button>
-        <button class="btn ${remindOn() ? "must-on" : ""}" data-s="remind">${remindOn() ? "🔔 提醒：開" : "🔕 提醒：關"}</button>
+        <button class="btn" data-s="ics">${IC("calendar")}匯出到行事曆</button>
+        <button class="btn ${remindOn() ? "must-on" : ""}" data-s="remind">${remindOn() ? IC("bell") + "提醒：開" : IC("bell-off") + "提醒：關"}</button>
       </div>
       <p class="small">排程草案：可以隨時改。提醒只在 App 開著時有效；要在背景也收到提醒，請「匯出到行事曆」。</p>
       ${dayTabs}
@@ -1632,18 +1636,18 @@
         <div class="day ${date === today ? "today" : ""}${pop ? " pop" : ""}">
           <div class="day-head">${dayLabel(date)}${date === today ? '<span class="badge b-must">今天</span>' : ""}</div>
           ${daySorted(date).filter(s => s.pin).map(s => `<div class="sched-row sched-pin" data-sid="${esc(s.id)}">
-              <div class="sched-time">📌</div>
+              <div class="sched-time">${IC("pin-top")}</div>
               <div class="card-main"><div class="card-name">${esc(s.title || s.url || "（置頂）")}</div>
                 ${s.note ? `<div class="sched-note">${placeLinks(linkify(s.note))}</div>` : ""}${schedToolHtml(s)}</div>
-              <button class="sched-edit" aria-label="編輯這一項">✏️</button>
-              ${s.url ? `<a class="go-btn" href="${esc(s.url)}" target="_blank" rel="noopener" title="打開連結" data-go>↗</a>` : ""}
+              <button class="sched-edit" aria-label="編輯這一項">${IC("edit")}</button>
+              ${s.url ? `<a class="go-btn" href="${esc(s.url)}" target="_blank" rel="noopener" title="打開連結" data-go>${IC("external")}</a>` : ""}
             </div>`).join("")}
           ${daySorted(date).filter(s => !s.pin).map(s => {
             const p = schedPlace(s), go = schedNavTarget(s);
-            const where = p ? L_.regionLabel(p) : go ? (go === tripBase() ? "🏠 " : "📍 ") + go.name : "";
+            const whereHtml = p ? esc(L_.regionLabel(p)) : go ? IC(go === tripBase() ? "home" : "pin") + esc(go.name) : "";
             const tzNote = s.tz && s.tz !== DEFAULT_TZ ? TZ_LABEL[s.tz] || s.tz : "";
             // 排版（2026-12-07）：名稱 → 標記＋地區 → 備註自成一段（不再和地區擠在同一行用「·」接起來）
-            const meta = [esc(where), esc(tzNote)].filter(Boolean).join(" · ");
+            const meta = [whereHtml, esc(tzNote)].filter(Boolean).join(" · ");
             // 連到清單地點時，那天公休就提醒（2026-12-03 測試 C4）
             const cl = p ? L_.closedOn(p, new Date(date + "T00:00:00")) : null;
             const clBadge = cl && ["closed", "maybe", "gone"].includes(cl.level)
@@ -1655,8 +1659,8 @@
               <div class="card-main"><div class="card-name">${p ? placeLinkHtml(p.id, esc(schedName(s))) : placeLinks(esc(schedName(s)))}</div>
                 ${sub ? `<div class="card-sub">${sub}</div>` : ""}
                 ${s.note ? `<div class="sched-note">${placeLinks(esc(s.note))}</div>` : ""}
-                ${s.url ? `<a class="sched-link" href="${esc(s.url)}" target="_blank" rel="noopener" data-go>🔗 打開連結</a>` : ""}${schedToolHtml(s)}</div>
-              <button class="sched-edit" aria-label="編輯這一項">✏️</button>
+                ${s.url ? `<a class="sched-link" href="${esc(s.url)}" target="_blank" rel="noopener" data-go>${IC("link")}打開連結</a>` : ""}${schedToolHtml(s)}</div>
+              <button class="sched-edit" aria-label="編輯這一項">${IC("edit")}</button>
               ${go ? `<a class="go-btn" href="${esc(L_.navUrl(go))}" target="_blank" rel="noopener" title="導航" data-go>${IC("nav")}</a>` : ""}
             </div>`;
           }).join("") || (daySorted(date).some(s => s.pin) ? "" : '<div class="small sched-empty">（這天還沒有安排）</div>')}
@@ -1709,7 +1713,7 @@
     const base = tripBase();
     showOverlay("sched");
     $("#schedSheet").innerHTML = `
-      <div class="sheet-head"><h2>${id ? "編輯行程" : "新增行程"}</h2><button class="icon-btn" data-close aria-label="關閉">✕</button></div>
+      <div class="sheet-head"><h2>${id ? "編輯行程" : "新增行程"}</h2><button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button></div>
       <form id="schedForm" class="edit-grid">
         <div class="field"><label>日期</label><input type="date" name="date" value="${esc(date)}" required></div>
         <div class="field"><label>時間（可空）</label><div class="time-row"><input type="time" name="start" value="${esc(s && s.start || "")}"> ～ <input type="time" name="end" value="${esc(s && s.end || "")}"></div></div>
@@ -1722,9 +1726,9 @@
         <div class="field"><label>標題（沒連結地點時必填，例：下飛機）</label><input name="title" value="${esc(s && s.title || "")}"></div>
         <div class="field"><label>備註</label><textarea name="note">${esc(s && s.note || "")}</textarea></div>
         <div class="field"><label>連結（可空，例：參考文章）</label><input name="url" type="url" inputmode="url" value="${esc(s && s.url || "")}" placeholder="https://"></div>
-        <div class="field"><label>🧰 推薦工具（可空，連到工具清單）</label><select name="tool_id"><option value="">（不連結工具）</option>
+        <div class="field"><label>${IC("toolbox")}推薦工具（可空，連到工具清單）</label><select name="tool_id"><option value="">（不連結工具）</option>
           ${window.Store.tools().map(t => `<option value="${esc(t.id)}" ${s && s.tool_id === t.id ? "selected" : ""}>${esc(t.title || "（未命名）")}</option>`).join("")}</select></div>
-        <label class="check-row"><input type="checkbox" name="pin" ${s && s.pin ? "checked" : ""}> 📌 置頂在當天最上面</label>
+        <label class="check-row"><input type="checkbox" name="pin" ${s && s.pin ? "checked" : ""}> ${IC("pin-top")}置頂在當天最上面</label>
         <div class="sheet-foot">
           ${id ? '<button type="button" class="btn danger" data-del>刪除</button>' : ""}
           <button type="submit" class="btn primary">儲存</button>
@@ -1818,8 +1822,8 @@
     const list = window.Store.tools();
     const open = state.toolOpen || {};
     $("#toolsView").innerHTML = `
-      <div class="tools-head"><h2>🧰 旅遊工具清單</h2><button class="btn" data-t="add">＋ 新增工具</button></div>
-      <p class="small">旅遊會用到的 App、網站、說明和勾選清單，所有旅程共用（🎯 目標清單只列目前旅程）。</p>
+      <div class="tools-head"><h2>${IC("toolbox")}旅遊工具清單</h2><button class="btn" data-t="add">＋ 新增工具</button></div>
+      <p class="small">旅遊會用到的 App、網站、說明和勾選清單，所有旅程共用（${IC("target")}目標清單只列目前旅程）。</p>
       ${goalsHtml()}
       ${list.length ? list.map(t => `<details class="panel tool-card" data-tid="${esc(t.id)}" ${open[t.id] ? "open" : ""}>
         <summary>
@@ -1827,7 +1831,7 @@
           <div class="tool-meta">${[t.category, t.country].filter(Boolean).map(x => `<span class="badge b-tool">${esc(x)}</span>`).join(" ")}${clCount(t)}${t.checked ? `<span class="small">查證 ${esc(t.checked)}</span>` : ""}</div>
         </summary>
         ${checklistHtml(t)}
-        ${(t.links || []).length ? `<div class="tool-links">${t.links.map(l => `<a class="btn tool-link" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label || l.url)} ↗</a>`).join("")}</div>` : ""}
+        ${(t.links || []).length ? `<div class="tool-links">${t.links.map(l => `<a class="btn tool-link" href="${esc(l.url)}" target="_blank" rel="noopener">${IC("external")}${esc(l.label || l.url)}</a>`).join("")}</div>` : ""}
         ${toolImagesHtml(t)}
         ${Array.isArray(t.tree) && t.tree.length ? `<div class="tool-tree">
           <div class="tree-tools"><button class="link-btn" data-tx="open">全部展開</button><button class="link-btn" data-tx="close">全部收合</button></div>
@@ -1851,7 +1855,7 @@
   function clCount(t) {
     const list = clList(t); if (!list.length) return "";
     const done = list.filter(x => x.done).length;
-    return `<span class="badge ${done === list.length ? "b-done" : "b-tool"}">☑ ${done}/${list.length}</span>`;
+    return `<span class="badge ${done === list.length ? "b-done" : "b-tool"}">${IC("box-check")}${done}/${list.length}</span>`;
   }
   function checklistHtml(t) {
     const list = clList(t); if (!list.length) return "";
@@ -1947,7 +1951,7 @@
     if (id && !t) return;
     showOverlay("tool");
     $("#toolSheet").innerHTML = `
-      <div class="sheet-head"><h2>${t ? "編輯工具" : "新增工具"}</h2><button class="icon-btn" data-close aria-label="關閉">✕</button></div>
+      <div class="sheet-head"><h2>${t ? "編輯工具" : "新增工具"}</h2><button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button></div>
       <form id="toolForm" class="edit-grid">
         <div class="field"><label>名稱</label><input name="title" required value="${esc(t && t.title || "")}" placeholder="例：日本退稅新制"></div>
         <div class="field"><label>分類（可空，例：退稅、交通、翻譯）</label><input name="category" value="${esc(t && t.category || "")}"></div>
@@ -2026,7 +2030,7 @@
     const must = items.filter(x => x.must_go).length;
     const arch = items.filter(x => x.archived).length;
     const p = platform();
-    const installSteps = isStandalone() ? `<p>✅ 已經是安裝後的 App 模式。</p>`
+    const installSteps = isStandalone() ? `<p>${IC("check")}已經是安裝後的 App 模式。</p>`
       : p === "ios" ? `<ol class="steps"><li>用 <b>Safari</b> 打開這個網址</li><li>點下方的「分享」按鈕 <b>⎋</b></li><li>選「<b>加入主畫面</b>」→「新增」</li></ol>`
       : p === "android" ? (installEvt ? `<button class="btn primary" data-m="install">安裝 App</button>` :
         `<ol class="steps"><li>用 <b>Chrome</b> 打開這個網址</li><li>點右上角「⋮」</li><li>選「<b>安裝應用程式</b>」或「加到主畫面」</li></ol>`)
@@ -2036,19 +2040,19 @@
       <div class="panel">
         <h3>資料同步</h3>
         ${S.mode === "local"
-          ? `<p>💾 <b>本機模式</b>：資料只存在這個瀏覽器。</p><p class="small">接上雲端（Supabase）後，手機、電腦和 Claude 會使用同一份資料。設定方式見專案裡的 README。</p>`
+          ? `<p>${IC("device")}<b>本機模式</b>：資料只存在這個瀏覽器。</p><p class="small">接上雲端（Supabase）後，手機、電腦和 Claude 會使用同一份資料。設定方式見專案裡的 README。</p>`
           : `<p>${esc(S.status.text)}</p>${S.user ? `<p class="small">登入帳號：${esc(S.user.email || "")}</p>
-             <div class="btn-col"><button class="btn" data-m="refresh">🔄 重新同步</button><button class="btn" data-m="logout">登出</button></div>` : ""}`}
+             <div class="btn-col"><button class="btn" data-m="refresh">${IC("sync")}重新同步</button><button class="btn" data-m="logout">登出</button></div>` : ""}`}
       </div>
       <div class="panel">
         <h3>${esc(tripCfg().name)}</h3>
         <p>候選 ${items.length - arch} 筆（封存 ${arch} 筆）· 必去 ${must} 筆</p>
         <div class="btn-col">
-          <button class="btn" data-m="trips">🧳 切換／新增旅程</button>
-          <button class="btn" data-m="pick">📚 從地點資料庫加入</button>
+          <button class="btn" data-m="trips">${IC("suitcase")}切換／新增旅程</button>
+          <button class="btn" data-m="pick">${IC("book")}從地點資料庫加入</button>
           <button class="btn" data-m="add">＋ 新增候選地點</button>
-          <button class="btn" data-m="export">⬇️ 匯出 JSON（備份／交給 Claude）</button>
-          <button class="btn" data-m="import">⬆️ 匯入 JSON</button>
+          <button class="btn" data-m="export">${IC("download")}匯出 JSON（備份／交給 Claude）</button>
+          <button class="btn" data-m="import">${IC("upload")}匯入 JSON</button>
         </div>
         <input type="file" id="importFile" accept="application/json,.json" hidden>
       </div>
