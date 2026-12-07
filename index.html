@@ -29,6 +29,7 @@
 </head>
 <body>
 <div id="app">
+  <a class="skip-link" href="#searchInput" id="skipSearch">跳到搜尋</a>
   <header class="topbar">
     <div class="topbar-row">
       <button class="title trip-btn" id="tripTitle" title="切換或新增旅程">旅行決策</button>
@@ -102,6 +103,10 @@
 <!-- 地點詳情 -->
 <div class="sheet-backdrop" id="detailBackdrop" hidden></div>
 <div class="sheet detail-sheet" id="detailSheet" hidden role="dialog" aria-label="地點詳情"></div>
+
+<!-- 上方日期按鈕：旅程每天的快選 -->
+<div class="sheet-backdrop" id="dayBackdrop" hidden></div>
+<div class="sheet" id="daySheet" hidden role="dialog" aria-label="查看日期"></div>
 
 <!-- 登入（雲端模式） -->
 <div class="login" id="loginScreen" hidden>

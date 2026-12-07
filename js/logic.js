@@ -128,6 +128,25 @@
     "🖼️": "art", "🏛️": "museum", "🌉": "bridge", "🎓": "school", "🏯": "castle", "⛵": "boat", "🗻": "view", "📍": "pin"
   };
   function iconKey(item) { return EMOJI_KEY[typeIcon(item)] || "pin"; }
+
+  /* 室內／戶外（2026-12-07 使用者決定）：類型數量不變，另外給每個地點「室內」「戶外」標籤，
+     推薦和篩選分開判斷，不再用「散步・室內」這種複合標籤。
+     標籤欄寫了「室內」「戶外」就照寫的（可以兩個都寫）；沒寫就自動判斷：
+     購物＝室內；街道地標裡名稱是美術館、博物館這類＝室內；其他風景＝戶外；餐廳不判斷 */
+  const ENV = [{ id: "in", label: "室內" }, { id: "out", label: "戶外" }];
+  const INDOOR_NAME = /美術館|博物館|記念館|資料館|文学館|ミュージアム|水族館|ギャラリー|museum|gallery/i;
+  function envOf(item) {
+    const tags = item.tags || [];
+    const set = ENV.filter(e => tags.includes(e.label)).map(e => e.id);
+    if (set.length) return { ids: set, auto: false };
+    const g = groupOf(item);
+    if (g === "food") return { ids: [], auto: true };
+    if (g === "shop") return { ids: ["in"], auto: true };
+    // 括號裡的不算（「未来心の丘（耕三寺博物館）」是戶外的丘）
+    const n = ((item.name || "") + " " + (item.name_clean || "")).replace(/（[^）]*）|\([^)]*\)/g, "");
+    return { ids: [subOf(item) === "街道地標" && INDOOR_NAME.test(n) ? "in" : "out"], auto: true };
+  }
+  const envIds = item => envOf(item).ids;
   // 大類的圖示名稱（快篩、清單分組標題）
   const GROUP_KEY = { sight: "park", shop: "bag", food: "ramen" };
   // 目的是抹茶的地點（目標裡有「抹茶」，使用者 2026-10-31 決定）：地圖上用抹茶色的大圖示
@@ -329,7 +348,7 @@
 
   /* 搜尋同義詞（2026-12-03 測試 C6）：查詢裡出現其中一個寫法，就連同其他寫法一起找 */
   const SYNONYMS = [
-    ["御守", "お守り", "お守", "omamori"], ["御朱印", "ごしゅいん", "朱印", "goshuin"],
+    ["御守", "お守り", "お守", "おまもり", "omamori"], ["御朱印", "ごしゅいん", "朱印", "goshuin"],
     ["拉麵", "拉面", "ラーメン", "らーめん"], ["咖啡", "コーヒー", "珈琲", "カフェ", "cafe"],
     ["烏龍麵", "うどん", "烏冬"], ["關東煮", "おでん"], ["燒肉", "焼肉", "やきにく"],
     ["爐端燒", "炉端焼", "炉ばた焼", "ろばた"], ["麵包", "パン"], ["伴手禮", "お土産", "おみやげ", "土産"],
@@ -381,14 +400,15 @@
     { id: "shop", label: "購物", icon: "🛍️", test: it => groupOf(it) === "shop" },
     { id: "meal", label: "用餐", icon: "🍜", test: it => groupOf(it) === "food" && ["正餐", "拉麵", "小吃"].includes(subOf(it)) },
     { id: "snack", label: "點心", icon: "🍰", test: it => groupOf(it) === "food" && ["咖啡", "茶飲", "甜點", "小吃"].includes(subOf(it)) },
-    { id: "walk-out", label: "散步・戶外", icon: "🌳", test: it => groupOf(it) === "sight" },
-    { id: "walk-in", label: "散步・室內", icon: "🏬", test: it => subOf(it) === "百貨商場" },
+    // 室內／戶外看標籤，不看類型（2026-12-07）：百貨既是「購物」也是「室內」，美術館是「室內」
+    { id: "outdoor", label: "戶外", icon: "🌳", test: it => envIds(it).includes("out") },
+    { id: "indoor", label: "室內", icon: "🏬", test: it => envIds(it).includes("in") },
     { id: "hot", label: "社群熱推", icon: "🔥", test: hasHot }
   ];
 
   window.Logic = {
     esc, norm, deriveIsFood, gmTierOf, tabelogTierOf, comboScore, goalList, openGoals, isHotGoal, hasHot, repeatScore, mentionCount, HOT_GOAL,
-    GROUPS, splitCategory, groupOf, subOf, typeRank, typeIcon, iconKey, GROUP_KEY, isGinkgo, isMatcha, verifyLevel,
+    GROUPS, splitCategory, groupOf, subOf, typeRank, typeIcon, iconKey, GROUP_KEY, isGinkgo, isMatcha, verifyLevel, ENV, envOf, envIds,
     regionKeys, regionLabel,
     closedOn, sameDay, dateLabel, distanceM, fmtDistance, newId, mapsUrl, navUrl, travelMinutes, SUGGEST,
     majorCautions, searchVariants, openStatus
