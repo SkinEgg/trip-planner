@@ -171,7 +171,6 @@ a { color: var(--teal); }
 @keyframes pulse { 0% { transform: scale(1); opacity: .8 } 100% { transform: scale(2.3); opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { .pin.sel::before { animation: none; opacity: .5; } }
 .me-dot { width: 18px; height: 18px; border-radius: 50%; background: #2b6cb0; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(43,108,176,.35), 0 1px 4px rgba(0,0,0,.4); }
-.ref-pin { width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #2b6cb0; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
 .ref-popup { font-size: 13px; line-height: 1.5; }
 .ref-popup .row { display: flex; gap: 6px; margin-top: 6px; }
 .ref-popup a, .ref-popup button { font-size: 12.5px; padding: 5px 9px; border-radius: 7px; border: 1px solid #ccc; background: #fff; color: #1f6f68; text-decoration: none; }
