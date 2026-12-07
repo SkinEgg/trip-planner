@@ -714,3 +714,31 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 .ci-must { position: absolute; top: -7px; right: -8px; width: 20px; height: 20px; border-radius: 50%; background: var(--e-coral); border: var(--e-thin); color: var(--e-on); display: flex; align-items: center; justify-content: center; }
 .ci-must .ic { width: 12px; height: 12px; fill: currentColor; }
 .badge.b-must .ic { fill: currentColor; }
+
+/* ---------- 2026-12-07 第二批圖示：通用間距、只放圖示的按鈕、驗證等級 ---------- */
+.ic { margin-right: .3em; }
+.card-icon .ic, .pin .ic, .go-btn .ic, .bottom-nav .ic, .icon-btn .ic, .sched-edit .ic, .goal-check .ic, .goal-del .ic,
+.sched-time .ic, .base-icon .ic, .ci-must .ic, .sp-ic .ic, .lg-pin .ic, .badge .ic { margin-right: 0; }
+.ic.fill { fill: currentColor; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; }
+.icon-btn .ic { width: 18px; height: 18px; }
+.goal-del, .goal-check { display: inline-flex; align-items: center; justify-content: center; }
+.goal-del .ic { width: 16px; height: 16px; }
+.goal-check .ic { width: 24px; height: 24px; color: var(--good); }
+.goal-item:not(.done) .goal-check .ic { color: var(--muted); }
+.sched-edit .ic { width: 17px; height: 17px; color: var(--accent); }
+.sched-time .ic { width: 20px; height: 20px; color: var(--accent); }
+.base-icon { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; border: var(--e-thin); background: var(--e-water); color: var(--e-on); }
+.base-icon .ic { width: 22px; height: 22px; }
+.pin.base-pin { color: var(--teal, #1f6f68); }
+.pin.base-pin .ic { width: 18px; height: 18px; }
+.sp-ic .ic { width: 17px; height: 17px; vertical-align: -.25em; }
+.db-ic .ic { margin-right: 0; width: 16px; height: 16px; vertical-align: -.2em; }
+.lg-name .ic { width: 16px; height: 16px; vertical-align: -.2em; color: var(--muted); }
+.note-box b .ic { width: 14px; height: 14px; vertical-align: -.15em; }
+.goal-name .ic, .card-name .star .ic { width: 15px; height: 15px; }
+.vlv { display: inline-flex; align-items: center; font-weight: 700; font-size: 13.5px; }
+.vlv.v-ok { color: var(--good); }
+.vlv.v-partial { color: var(--mid); }
+.vlv.v-warn { color: var(--bad); }
+.status-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
