@@ -50,7 +50,7 @@ js/icons.js                               手繪線條 SVG 圖示（2026-12-07�
 js/logic.js                               評分、分類、公休判斷、交通時間粗估、建議分類（純邏輯）
 js/store.js                               資料層：地點資料庫、旅程、旅程清單、排程；本機模式／雲端模式、離線佇列
 js/app.js                                 畫面與互動（地圖、清單、行程、詳情、篩選、旅程、更多）
-icons/                                    App 圖示（tools/make-icons.ps1 產生）
+icons/                                    App 圖示（2026-12-07 起是 ChatGPT 畫的通用版：摺疊地圖＋定位針＋飛機；tools/make-icons.ps1 -Source <原圖> 產生）
 img/                                      插圖：行程頂部（瀬戸內白天／夜晚）、空白狀態（ChatGPT 畫，壓縮成 JPG）
 data/photos.js                            地點圖片清單（只有圖片網址、作者、授權，沒有私人資料）
 data/seed.js                              ⚠️ 初始資料（本機模式用，含私人資料，不要上傳）
@@ -95,7 +95,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 1. 到 <https://github.com> 用你自己的帳號註冊並登入，按右上「+」→ **New repository**。名稱例如 `trip`，選 **Public**（免費方案的 Pages 需要公開）。
 2. 在新的 repository 頁面按 **uploading an existing file**，把下面這些檔案和資料夾**拖進去**：
    - `index.html`、`manifest.webmanifest`、`sw.js`
-   - `css/`、`js/`、`icons/` 三個資料夾
+   - `css/`、`js/`、`icons/`、`img/` 四個資料夾
    - **不要**上傳 `data/`、`supabase/`、`tools/`、`README.md`。前兩個有你的私人資料；程式庫是公開的，沒登入的人看不到 Supabase 的資料，但看得到你上傳的檔案。
 3. 按 **Commit changes**。
 4. **Settings → Pages**：Source 選 **Deploy from a branch**，Branch 選 `main`、`/ (root)` → Save。
