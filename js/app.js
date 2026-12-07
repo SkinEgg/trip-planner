@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.07h";
+  const APP_VERSION = "2026.12.07i";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -1869,8 +1869,7 @@
           ${daySorted(date).filter(s => s.pin).map(s => `<div class="sched-row sched-pin" data-sid="${esc(s.id)}">
               <div class="sched-time">${IC("pin-top")}</div>
               <div class="card-main"><div class="card-name">${esc(s.title || s.url || "（置頂）")}</div>
-                ${s.note ? `<div class="sched-note">${placeLinks(linkify(s.note))}</div>` : ""}${schedToolHtml(s)}</div>
-              <button class="sched-edit" aria-label="編輯這一項">${IC("edit")}</button>
+                ${schedSumHtml(s)}</div>
               ${s.url ? `<a class="go-btn" href="${esc(s.url)}" target="_blank" rel="noopener" title="打開連結" data-go>${IC("external")}</a>` : ""}
             </div>`).join("")}
           ${daySorted(date).filter(s => !s.pin).map(s => {
@@ -1887,11 +1886,9 @@
             const sub = mustTag + clBadge + (p ? cautionBadges(p, 2) : "") + (meta ? `<span class="rg">${meta}</span>` : "");
             return `<div class="sched-row" data-sid="${esc(s.id)}">
               <div class="sched-time">${s.start ? esc(s.start) + (s.end ? `<small>–${esc(s.end)}</small>` : "") : "<small>時間未定</small>"}</div>
-              <div class="card-main"><div class="card-name">${p ? placeLinkHtml(p.id, esc(schedName(s))) : placeLinks(esc(schedName(s)))}</div>
+              <div class="card-main"><div class="card-name">${esc(schedName(s))}</div>
                 ${sub ? `<div class="card-sub">${sub}</div>` : ""}
-                ${s.note ? `<div class="sched-note">${placeLinks(esc(s.note))}</div>` : ""}
-                ${s.url ? `<a class="sched-link" href="${esc(s.url)}" target="_blank" rel="noopener" data-go>${IC("link")}打開連結</a>` : ""}${schedToolHtml(s)}</div>
-              <button class="sched-edit" aria-label="編輯這一項">${IC("edit")}</button>
+                ${schedSumHtml(s)}</div>
               ${go ? `<a class="go-btn" href="${esc(L_.navUrl(go))}" target="_blank" rel="noopener" title="導航" data-go>${IC("nav")}</a>` : ""}
             </div>`;
           }).join("") || (daySorted(date).some(s => s.pin) ? "" : '<div class="small sched-empty">（這天還沒有安排）</div>')}
@@ -1913,7 +1910,8 @@
     if (e.target.closest("[data-torec]")) { switchTab("rec"); return; }
     const pl = e.target.closest("[data-pid]"); if (pl) { e.preventDefault(); openDetail(pl.dataset.pid); return; }
     const tl = e.target.closest("[data-tool]"); if (tl) { openTool(tl.dataset.tool); return; }
-    const row = e.target.closest("[data-sid]"); if (row) { openSchedEdit(row.dataset.sid); return; }
+    // 2026-12-07 使用者：列表只看總覽，點進去先看詳情，要改再按「編輯」
+    const row = e.target.closest("[data-sid]"); if (row) { openSchedView(row.dataset.sid); return; }
     const b = e.target.closest("[data-s]"); if (!b) return;
     if (b.dataset.s === "add") openSchedEdit(null);
     if (b.dataset.s === "ics") exportIcs();
@@ -1930,10 +1928,84 @@
     }
   });
 
+  /* 行程備註的排法（2026-12-07 使用者：總覽簡述、點進去看詳情，排版照文字密度整合的原則）：
+     - 一行一點：在「。」「；」「｜」後面換行，括號裡面不斷（和注意事項同一套規則），文字不改
+     - 「已確認：」「備案：」這種開頭短詞加粗，時段加粗，括號（多半是來源）調淡 */
+  function noteLines(note) {
+    const out = [];
+    String(note || "").split(/\r?\n/).forEach(para => {
+      let cur = "", depth = 0;
+      for (const ch of para) {
+        cur += ch;
+        if ("（(「『".includes(ch)) depth++;
+        else if ("）)」』".includes(ch)) depth = Math.max(0, depth - 1);
+        else if (depth === 0 && "。；｜".includes(ch)) { out.push(cur); cur = ""; }
+      }
+      out.push(cur);
+    });
+    // 換行處的「；」「｜」已經用換行表示，拿掉；「。」留著
+    return out.map(s => s.replace(/^｜/, "").replace(/[；｜]\s*$/, "").trim()).filter(s => s && !/^[。；｜]$/.test(s));
+  }
+  // 列表用的一行簡述：備註第一點，去掉括號裡的來源，太長的由 CSS 截成一行
+  function schedSumHtml(s) {
+    const first = noteLines(s.note)[0];
+    if (!first) return "";
+    const t = first.replace(/（[^（）]*）|\([^()]*\)/g, "").replace(/[。；｜\s]+$/, "").trim();
+    return t ? `<div class="sched-sum">${esc(t)}</div>` : "";
+  }
+  /* 行程詳情（只看）：按「編輯」才進表單 */
+  let schedViewId = null;
+  function openSchedView(id) {
+    if (!window.Store.schedule().some(x => x.id === id)) return;
+    showOverlay("sched");
+    schedViewId = id; editingSid = id;
+    renderSchedView();
+    $("#schedSheet").scrollTop = 0;
+  }
+  function renderSchedView() {
+    const s = window.Store.schedule().find(x => x.id === schedViewId);
+    const sh = $("#schedSheet");
+    if (!s) { schedViewId = null; closeOverlay(); return; }
+    const p = schedPlace(s), go = schedNavTarget(s);
+    const time = s.pin ? `${IC("pin-top")}置頂` : s.start ? `${IC("clock")}${esc(s.start)}${s.end ? "–" + esc(s.end) : ""}` : `${IC("clock")}時間未定`;
+    const tz = s.tz && s.tz !== DEFAULT_TZ ? TZ_LABEL[s.tz] || s.tz : "";
+    const cl = p && s.date ? L_.closedOn(p, new Date(s.date + "T00:00:00")) : null;
+    const dayBadge = !cl ? "" : ["closed", "maybe", "gone"].includes(cl.level)
+      ? `<span class="badge ${cl.level === "maybe" ? "b-maybe" : "b-closed"}">${IC(cl.level === "maybe" ? "question" : "closed")}${cl.level === "gone" ? esc(cl.text) : "這天" + esc(cl.text)}</span>`
+      : cl.level === "open" ? `<span class="badge b-open">${IC("check")}這天有開</span>` : "";
+    const lines = noteLines(s.note);
+    const where = p ? L_.regionLabel(p) : go && go !== p ? go.address || "" : "";
+    sh.setAttribute("aria-label", "行程詳情");
+    sh.innerHTML = `
+      <div class="sheet-head"><h2>${esc(schedName(s))}</h2><button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button></div>
+      <div class="status-line"><span class="sv-when">${s.date ? esc(dayLabel(s.date)) + " " : ""}${time}</span>${tz ? `<span class="paren">（${esc(tz)}）</span>` : ""}
+        ${p && p.must_go ? `<span class="badge b-must">${IC("star", "fill")}必去</span>` : ""}</div>
+      ${where ? `<div class="d-meta">${esc(where)}</div>` : ""}
+      ${lines.length ? `<div class="d-block">
+        <div class="d-label">${IC("note")}備註</div>
+        <ul class="sv-lines">${lines.map(l => `<li>${placeLinks(richText(l, { lead: true, times: true }))}</li>`).join("")}</ul>
+      </div>` : ""}
+      ${p ? `<div class="d-block d-hours">
+        <div class="d-label">${IC("clock")}營業${dayBadge}</div>
+        ${p.hours ? `<div class="d-text">${richText(p.hours, { times: true })}</div>` : '<div class="small">（沒有營業時間資料）</div>'}
+        ${p.closed ? `<div class="d-text d-closed"><span class="d-sub">公休</span>${richText(p.closed)}</div>` : ""}
+      </div>` : ""}
+      ${p || s.url || s.tool_id ? `<div class="d-block d-links">
+        ${p ? `<a href="#" class="maps-link" data-pid="${esc(p.id)}">${IC("info")}地點詳情（特色、注意事項）</a>` : ""}
+        ${s.url ? `<a class="maps-link" href="${esc(s.url)}" target="_blank" rel="noopener">${IC("external")}打開連結</a>` : ""}
+        ${schedToolHtml(s)}
+      </div>` : ""}
+      <div class="d-bar">
+        ${go ? `<a class="d-go" href="${esc(L_.navUrl(go))}" target="_blank" rel="noopener">${IC("nav")}導航</a>` : ""}
+        <button class="d-bb" data-sedit>${IC("edit")}<span>編輯</span></button>
+      </div>`;
+  }
+
   /* 新增／編輯一項 */
   let editingSid = null;
   function openSchedEdit(id, preset) {
     editingSid = id;
+    schedViewId = null;
     const s = id ? window.Store.schedule().find(x => x.id === id) : (preset || null);
     if (id && !s) return;
     const days = tripDays();
@@ -1942,7 +2014,9 @@
     const date = s && s.date ? s.date : days.includes(viewDay) ? viewDay : (days.find(d => d >= ymd(new Date())) || days[0] || ymd(new Date()));
     const places = tripItems().filter(it => !it.archived).sort((a, b) => nameOf(a).localeCompare(nameOf(b), "ja"));
     const base = tripBase();
-    showOverlay("sched");
+    if (overlay !== "sched") showOverlay("sched");
+    $("#schedSheet").setAttribute("aria-label", id ? "編輯行程" : "新增行程");
+    $("#schedSheet").scrollTop = 0;
     $("#schedSheet").innerHTML = `
       <div class="sheet-head"><h2>${id ? "編輯行程" : "新增行程"}</h2><button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button></div>
       <form id="schedForm" class="edit-grid">
@@ -1962,7 +2036,7 @@
           ${window.Store.tools().map(t => `<option value="${esc(t.id)}" ${s && s.tool_id === t.id ? "selected" : ""}>${esc(t.title || "（未命名）")}</option>`).join("")}</select></div>
         <label class="check-row"><input type="checkbox" name="pin" ${s && s.pin ? "checked" : ""}> ${IC("pin-top")}置頂在當天最上面</label>
         <div class="sheet-foot">
-          ${id ? '<button type="button" class="btn danger" data-del>刪除</button>' : ""}
+          ${id ? '<button type="button" class="btn danger" data-del>刪除</button><button type="button" class="btn" data-back>取消</button>' : ""}
           <button type="submit" class="btn primary">儲存</button>
         </div>
       </form>`;
@@ -1992,6 +2066,12 @@
   $("#schedSheet").addEventListener("change", e => { if (e.target.name === "poi_id" || e.target.name === "date") schedWarn(); });
   $("#schedSheet").addEventListener("click", e => {
     if (e.target.closest("[data-close]")) { closeOverlay(); return; }
+    if (e.target.closest("[data-go]")) return;
+    // 行程詳情的按鈕
+    if (e.target.closest("[data-sedit]") && schedViewId) { openSchedEdit(schedViewId); return; }
+    if (e.target.closest("[data-back]") && editingSid) { openSchedView(editingSid); return; }
+    const pl = e.target.closest("[data-pid]"); if (pl) { e.preventDefault(); openDetail(pl.dataset.pid); return; }
+    const tl = e.target.closest("[data-tool]"); if (tl) { closeOverlay(); openTool(tl.dataset.tool); return; }
     if (e.target.closest("[data-del]") && editingSid) {
       if (!confirm("刪除這一項行程？")) return;
       window.Store.removeSched(editingSid);
@@ -2016,7 +2096,8 @@
     const old = editingSid && window.Store.schedule().find(x => x.id === editingSid);
     if (!old || old.date !== v.date || old.start !== v.start) v.order = orderFor(v.date, v.start, editingSid);
     if (old) window.Store.patchSched(editingSid, v); else window.Store.addSched(v);
-    closeOverlay();
+    // 改舊的：存完回到那一項的詳情；新增的：關掉
+    if (old) openSchedView(editingSid); else closeOverlay();
     toast("已儲存");
   });
 
@@ -2462,6 +2543,7 @@
       if (state.tab === "tools") renderTools();
       renderRemind();
       if (overlay === "detail") renderDetail();
+      if (overlay === "sched" && schedViewId) renderSchedView();
       const st = window.Store.status.state;
       $("#loginScreen").hidden = st !== "login";
     });

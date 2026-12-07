@@ -812,3 +812,14 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 .cls-edit .chip { min-height: 32px; padding: 3px 11px; font-size: 13px; }
 .suggest-env { margin-top: 8px; align-items: center; }
 .suggest-env .d-sub { margin-right: 2px; }
+
+/* 行程總覽＋行程詳情（2026-12-07 使用者：列表只看簡述，點進去看詳情，按「編輯」才改） */
+.sched-sum { margin-top: 3px; font-size: 13.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sv-when { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; font-size: 15px; color: var(--teal); }
+.sv-when .ic { width: 16px; height: 16px; }
+[data-style="ehon"] .sv-when { color: var(--ink); }
+.sv-lines { list-style: none; margin: 0; padding: 0; }
+.sv-lines li { position: relative; padding: 3px 0 3px 14px; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+.sv-lines li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 5px; height: 5px; border-radius: 50%; background: var(--teal); }
+.sv-lines .paren { color: var(--muted); font-size: 13.5px; }
+.d-links .sched-tool { display: block; margin-top: 6px; }
