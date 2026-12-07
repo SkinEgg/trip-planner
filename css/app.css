@@ -801,3 +801,14 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 .sched-warn { margin-top: 6px; padding: 6px 10px; border-radius: 10px; font-size: 13.5px; font-weight: 700; }
 .sched-warn[hidden] { display: none; }
 .sched-warn .paren { font-weight: 500; }
+/* ---------- 2026-12-07 分類改版：大類景點／餐廳、行動、性質 ---------- */
+.d-class { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: -2px 0 10px; }
+.cls-chip { font-size: 12.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--teal-soft); color: var(--teal); }
+.cls-chip.env { background: var(--soft); color: var(--muted); }
+.cls-edit { margin-bottom: 10px; }
+.cls-edit label .paren { font-weight: 500; }
+.cls-row { margin-top: 8px; }
+.cls-row .d-sub { display: block; margin-bottom: 4px; }
+.cls-edit .chip { min-height: 32px; padding: 3px 11px; font-size: 13px; }
+.suggest-env { margin-top: 8px; align-items: center; }
+.suggest-env .d-sub { margin-right: 2px; }
