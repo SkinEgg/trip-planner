@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.07e";
+  const APP_VERSION = "2026.12.07f";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -836,16 +836,42 @@
   /* ---------------- 詳情 ---------------- */
   /* 特色（highlights）：一行一點，開頭 1️⃣ 2️⃣ …，最後一行是來源（2026-11-22 格式）。
      排成條列：編號固定在左邊、換行時文字對齊（不會跑到編號底下）；來源那行調淡（2026-12-07 排版調整） */
+  /* 文字減負（2026-12-07 文字密度整合）：
+     - 括號（多半是來源、補充說明）調淡
+     - times：營業時間的時段（10:00–19:00）加粗；括號裡的時間（最後點餐等）維持淡色
+     - lead：「御守：…」這種開頭的短詞加粗 */
+  const TIME_RANGE = /\d{1,2}:\d{2}\s*[–—〜~～\-－]\s*\d{1,2}(?::\d{2})?/g;
+  function richText(v, opt) {
+    let s = String(v || ""), lead = "";
+    if (opt && opt.lead) {
+      const m = s.match(/^([^：:，、。（）()\s]{1,10})：/);
+      if (m) { lead = `<b class="hl-lead">${esc(m[1])}</b>：`; s = s.slice(m[0].length); }
+    }
+    return lead + s.split(/(（[^（）]*）|\([^()]*\))/).map((p, i) => {
+      if (i % 2) return `<span class="paren">${esc(p)}</span>`;
+      const h = esc(p);
+      return opt && opt.times ? h.replace(TIME_RANGE, t => `<b class="tm">${t}</b>`) : h;
+    }).join("");
+  }
+  /* 特色（highlights）：一行一點，開頭 1️⃣ 2️⃣ …，最後一行是來源（2026-11-22 格式）。
+     排成條列：編號固定在左邊、換行時文字對齊。
+     2026-12-07：來源收成「來源 ▸」點開才看；6 點以上先顯示 4 點，其餘點「再看 N 點」 */
   function highlightsHtml(text) {
     const lines = String(text || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-    let items = "", rest = "";
+    const items = []; let src = "";
     for (const line of lines) {
       const m = line.match(/^(?:(\d{1,2})️?⃣|(\u{1F51F})|(\d{1,2})[.、)）])\s*/u);
-      if (m) items += `<li><span class="hl-n">${m[1] || (m[2] ? "10" : m[3])}</span><span>${esc(line.slice(m[0].length))}</span></li>`;
-      else if (/^[（(]?(?:來源|出處|source)/i.test(line)) rest += `<div class="hl-src">${esc(line)}</div>`;
-      else items += `<li class="hl-plain"><span>${esc(line)}</span></li>`;
+      if (m) items.push(`<li><span class="hl-n">${m[1] || (m[2] ? "10" : m[3])}</span><span>${richText(line.slice(m[0].length), { lead: true })}</span></li>`);
+      else if (/^[（(]?(?:來源|出處|source)/i.test(line)) src += `<div>${esc(line.replace(/^[（(]\s*/, "").replace(/[）)]\s*$/, "").replace(/^(?:來源|出處|source)\s*[:：]\s*/i, ""))}</div>`;
+      else items.push(`<li class="hl-plain"><span>${richText(line)}</span></li>`);
     }
-    return (items ? `<ol class="hl-list">${items}</ol>` : "") + rest;
+    const SHOW = 4, FOLD_AT = 6;
+    const ol = list => `<ol class="hl-list">${list.join("")}</ol>`;
+    let html = "";
+    if (items.length >= FOLD_AT) html = ol(items.slice(0, SHOW)) +
+      `<details class="hl-more"><summary>再看 ${items.length - SHOW} 點</summary>${ol(items.slice(SHOW))}</details>`;
+    else if (items.length) html = ol(items);
+    return html + (src ? `<details class="hl-src"><summary>來源</summary>${src}</details>` : "");
   }
   function openDetail(id) {
     if (!getItem(id)) return;
@@ -861,7 +887,9 @@
     // 正在編輯欄位時不要重畫（避免打字到一半被雲端更新打斷）
     if (sh.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
     const st = sh.scrollTop;
-    const openState = [...sh.querySelectorAll("details")].map(d => d.open);
+    // 同一個地點重畫時保留展開狀態；換成另一個地點就全部收起來
+    const openState = sh.dataset.pid === it.id ? [...sh.querySelectorAll("details")].map(d => d.open) : [];
+    sh.dataset.pid = it.id;
     const c = closedInfo(it);
     const food = L_.comboScore(it);
     const gm = it.gm_score != null ? `Google ${it.gm_score}` : null;
@@ -869,30 +897,24 @@
     // 分數只保留餐飲分數（2026-11-22）；非餐飲類不顯示分數區塊
     // 重複分數（2026-11-27）：目標「社群熱推」的次數，每重複一次 1 分
     const rep = L_.repeatScore(it);
+    // 分數縮成一行一項（2026-12-07 文字密度整合）
     const scoreLine = [
       it.is_food
-        ? `餐飲分數 <b style="font-size:20px">${food ?? "—"}</b><span class="paren">${gm || tb ? `（${[gm, tb].filter(Boolean).join(" ＋ ")}）` : "（沒有評分）"}</span>`
+        ? `<div>餐飲 <b class="d-num">${food ?? "—"}</b><span class="paren">${gm || tb ? `（${[gm, tb].filter(Boolean).join(" ＋ ")}）` : "（沒有評分）"}</span></div>`
         : "",
-      rep != null ? `重複分數 <b style="font-size:20px">${rep}</b><span class="paren">（社群熱推：總共提到 ${rep + 1} 次，每重複一次 1 分）</span>` : ""
-    ].filter(Boolean).join("<br>");
-    // 目標：只是清單，不計分（2026-11-22）
+      rep != null ? `<div>社群熱推 <b class="d-num">${rep + 1}</b> 次<span class="paren">（重複分數 +${rep}）</span></div>` : ""
+    ].join("");
+    // 目標：只是清單，不計分（2026-11-22）。2026-12-07 改成一排小標籤，按「＋ 新增」才出現輸入框
     const goals = L_.goalList(it);
-    const goalRows = goals.map(g => `<div class="goal-row">
-        <span class="goal">${g.done ? `<span title="已完成">${IC("check")}</span>` : ""}${esc(g.name)}</span>
-        <button class="goal-del" data-goal-del="${esc(g.name)}" aria-label="移除目標 ${esc(g.name)}">${IC("close")}</button>
-      </div>`).join("");
+    const goalChips = goals.map(g => `<span class="goal goal-chip">${g.done ? `<span title="已完成">${IC("check")}</span>` : ""}<span class="goal-name">${esc(g.name)}</span><button class="goal-del" data-goal-del="${esc(g.name)}" aria-label="移除目標 ${esc(g.name)}">${IC("close")}</button></span>`).join("");
     const goalOptions = [...new Set(tripItems().flatMap(x => L_.goalList(x).map(g => g.name)))].filter(n => !goals.some(g => g.name === n));
+    // 「查看日期」那天的公休狀態放在「營業」那一塊（2026-12-07），上方只留必去、封存、驗證
     const badges = [
       it.must_go ? `<span class="badge b-must">${IC("star", "fill")}必去</span>` : "",
       it.archived ? '<span class="badge b-arch">已封存</span>' : "",
-      c ? `<span class="badge ${c.cls}">${IC(c.cls === "b-unk" ? "question" : "closed")}${esc(c.text)}</span>` : "",
       { ok: `<span class="vlv v-ok">${IC("verified")}已驗證</span>`, partial: `<span class="vlv v-partial">${IC("partial")}部分驗證</span>`, warn: `<span class="vlv v-warn">${IC("unverified")}未驗證／有疑慮</span>`, none: "" }[L_.verifyLevel(it.verify)]
     ].filter(Boolean).join(" ");
-    /* 資訊欄（2026-12-07 排版調整）：標題在上、內容在下，內容用整個寬度，不再擠在窄欄裡一直換行。
-       html 是已經處理好的字串 */
-    const kv = (k, html, cls) => html ? `<div class="k">${k}</div><div class="v${cls ? " " + cls : ""}">${html}</div>` : "";
-    // 營業時間、公休：括號裡多半是來源和補充說明，顏色調淡，先看到時間本身
-    const muteParens = v => esc(v).replace(/（[^（）]*）|\([^()]*\)/g, m => `<span class="paren">${m}</span>`);
+    const closedBadge = c ? `<span class="badge ${c.cls}">${IC(c.cls === "b-unk" ? "question" : "closed")}${esc(c.text)}</span>` : "";
     // 圖片：網址型直接從來源網站讀取（不複製檔案）；storage 型是使用者提供、放在 Supabase 私人空間的圖，
     // 登入後才取得臨時網址。讀不到就整張隱藏
     const photos = (Array.isArray(it.photos) ? it.photos : []).filter(p => p && (p.url || p.storage));
@@ -925,29 +947,29 @@
       ${photoHtml}
       ${badges ? `<div class="status-line">${badges}</div>` : ""}
       ${it.region || it.category ? `<div class="d-meta">${[esc((it.region || "").split("／").join(" › ")), esc(it.category || "")].filter(Boolean).join("<span class=\"sep\">·</span>")}</div>` : ""}
-      <div class="d-actions">
-        <a class="btn primary" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener">${IC("nav")}導航</a>
-        <button class="btn ${it.must_go ? "must-on" : ""}" data-act="must">${IC("star", it.must_go ? "fill" : "")}必去</button>
-        ${it.coord ? `<button class="btn" data-act="onmap">${IC("map")}地圖</button>` : ""}
-        <button class="btn" data-act="tosched">${IC("calendar")}排進行程</button>
-      </div>
-      <div class="d-block">
-        <div class="d-label">${IC("target")}目標</div>
-        ${goalRows || '<div class="small" style="margin-bottom:8px">（未設定）</div>'}
-        <input class="goal-add" data-edit="goal-add" list="goalOptions" placeholder="＋ 新增目標（可用、分隔多個）">
-        <datalist id="goalOptions">${goalOptions.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
-      </div>
-      ${scoreLine ? `<div class="d-block">
-        <div class="d-label">分數</div>
-        <div>${scoreLine}</div>
+      ${it.hours || it.closed || closedBadge ? `<div class="d-block d-hours">
+        <div class="d-label">${IC("clock")}營業${closedBadge}</div>
+        ${it.hours ? `<div class="d-text">${richText(it.hours, { times: true })}</div>` : ""}
+        ${it.closed ? `<div class="d-text d-closed"><span class="d-sub">公休</span>${richText(it.closed)}</div>` : ""}
       </div>` : ""}
-      <div class="d-block">
-        <div class="kv">
-          ${it.hours ? kv("營業時間", muteParens(it.hours)) : ""}${it.closed ? kv("公休", muteParens(it.closed)) : ""}${it.address ? kv("地址", esc(it.address)) : ""}${it.highlights ? kv("特色", highlightsHtml(it.highlights)) : ""}
-        </div>
+      ${it.highlights ? `<div class="d-block">
+        <div class="d-label">${IC("sparkle")}特色</div>
+        ${highlightsHtml(it.highlights)}
+      </div>` : ""}
+      ${it.cautions || it.user_notes ? `<div class="d-block">
         ${it.cautions ? `<div class="note-box caution"><b>${IC("warning")}注意事項</b>${esc(it.cautions)}</div>` : ""}
         ${it.user_notes ? `<div class="note-box mine"><b>${IC("note")}我的備註</b>${esc(it.user_notes)}</div>` : ""}
-        <a class="maps-link" href="${esc(placeUrl)}" target="_blank" rel="noopener">${IC("map")}Google Maps 詳細資料（評論、照片、營業時間）</a>
+      </div>` : ""}
+      <div class="d-block d-goals">
+        <div class="d-label">${IC("target")}目標</div>
+        <div class="goal-chips">${goalChips || '<span class="small">（未設定）</span>'}<button class="goal-plus" data-act="goal-plus">＋ 新增</button></div>
+        <input class="goal-add" data-edit="goal-add" list="goalOptions" placeholder="輸入目標（可用、分隔多個）" hidden>
+        <datalist id="goalOptions">${goalOptions.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+        ${scoreLine ? `<div class="d-score">${scoreLine}</div>` : ""}
+      </div>
+      <div class="d-block d-links">
+        ${it.address ? `<div class="d-addr">${IC("pin")}${esc(it.address)}</div>` : ""}
+        <a class="maps-link" href="${esc(placeUrl)}" target="_blank" rel="noopener">${IC("map")}Google Maps（評論・照片）</a>
         ${(Array.isArray(it.links) ? it.links : []).filter(l => l && /^https?:\/\//.test(l.url || "")).map(l => `<a class="maps-link" href="${esc(l.url)}" target="_blank" rel="noopener">${IC("external")}${esc(l.label || l.url)}</a>`).join("")}
         ${(it.tags || []).length ? `<div class="tags" style="margin-top:10px">${it.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>` : ""}
       </div>
@@ -976,6 +998,12 @@
       <div class="d-block">
         <button class="btn danger" style="width:100%" data-act="archive">${it.archived ? IC("unarchive") + "取消封存" : IC("archive") + "封存（不想去了）"}</button>
         <button class="btn" style="width:100%;margin-top:8px" data-act="untrip">從「${esc(tripCfg().name)}」移除（地點資料保留）</button>
+      </div>
+      <div class="d-bar">
+        <a class="d-go" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener">${IC("nav")}導航</a>
+        <button class="d-bb ${it.must_go ? "must-on" : ""}" data-act="must" aria-pressed="${it.must_go ? "true" : "false"}">${IC("star", it.must_go ? "fill" : "")}<span>必去</span></button>
+        ${it.coord ? `<button class="d-bb" data-act="onmap">${IC("map")}<span>地圖</span></button>` : ""}
+        <button class="d-bb" data-act="tosched">${IC("calendar")}<span>排行程</span></button>
       </div>`;
     sh.querySelectorAll("details").forEach((d, i) => { if (openState[i]) d.open = true; });
     sh.scrollTop = st;
@@ -1001,6 +1029,11 @@
       return;
     }
     const a = e.target.closest("[data-act]"); if (!a) return;
+    if (a.dataset.act === "goal-plus") {
+      const inp = $("#detailSheet .goal-add");
+      inp.hidden = false; a.hidden = true; inp.focus();
+      return;
+    }
     if (a.dataset.act === "must") window.Store.patch(id, { must_go: !it.must_go });
     if (a.dataset.act === "onmap") { closeOverlay(); switchTab("map"); setTimeout(() => selectOnMap(id), 120); }
     // 從詳情直接排進行程（2026-12-05 UI 評估 #18）：日期預設「查看日期」，地點已選好

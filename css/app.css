@@ -223,8 +223,6 @@ a { color: var(--teal); }
 .d-actions { display: flex; gap: 8px; margin: 2px 0 12px; }
 .d-block { padding: 12px 0; border-top: 1px solid var(--soft); }
 .d-label { font-size: 12.5px; font-weight: 800; color: var(--muted); margin-bottom: 6px; }
-.kv { display: grid; grid-template-columns: 76px 1fr; gap: 6px 10px; font-size: 14px; }
-.kv .k { color: var(--muted); font-size: 13px; }
 .status-line { margin-bottom: 8px; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .tag { background: var(--soft); color: var(--muted); font-size: 12.5px; padding: 2px 9px; border-radius: 999px; }
@@ -682,14 +680,9 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 .empty p { max-width: 290px; margin: 0 auto 12px; line-height: 1.6; text-wrap: balance; }
 
 /* ---------- 2026-12-07 排版調整：更好閱讀 ---------- */
-/* 詳情頁：地區、類型放在標題下一行；資訊欄改成「標題在上、內容在下」，內容用整個寬度 */
+/* 詳情頁：地區、類型放在標題下一行 */
 .d-meta { font-size: 13.5px; color: var(--muted); margin: -2px 0 12px; line-height: 1.5; }
 .d-meta .sep { margin: 0 6px; }
-.kv { grid-template-columns: 1fr; gap: 0; font-size: 15px; }
-.kv .k { font-size: 12.5px; font-weight: 800; color: var(--muted); margin: 14px 0 3px; }
-.kv .k:first-child { margin-top: 0; }
-.kv .v { line-height: 1.65; overflow-wrap: anywhere; }
-.kv .paren { color: var(--muted); }
 /* 特色：編號固定在左邊，換行時文字對齊；來源調淡 */
 .hl-list { list-style: none; margin: 0; padding: 0; }
 .hl-list li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
@@ -741,3 +734,48 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 .vlv.v-partial { color: var(--mid); }
 .vlv.v-warn { color: var(--bad); }
 .status-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* ---------- 2026-12-07 文字密度整合：詳情頁減負 ---------- */
+/* 區塊標題：小圖示＋短字；「查看日期」的公休標記接在「營業」後面 */
+.d-label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 13px; }
+.d-label .badge { font-size: 12px; }
+.d-text { font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+.d-text .tm { font-weight: 800; white-space: nowrap; }
+.d-closed { margin-top: 4px; }
+.d-sub { font-size: 12.5px; font-weight: 800; color: var(--muted); margin-right: 6px; }
+/* 特色：「御守：」這類開頭加粗；句尾括號調淡；來源、第 5 點之後收起來 */
+.hl-list li > span:last-child { font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+.hl-lead { font-weight: 800; }
+.hl-more, .hl-src { margin-top: 6px; }
+.hl-more > summary, .hl-src > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--teal); padding: 4px 0; width: fit-content; }
+.hl-src { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.hl-src > summary { color: var(--muted); font-weight: 600; }
+.hl-src > div { padding-left: 2px; }
+/* 目標：一排小標籤，按「＋ 新增」才出現輸入框；分數接在下面，一項一行 */
+.goal-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.goal-chip { display: inline-flex; align-items: center; max-width: 100%; padding: 2px 2px 2px 11px; }
+.goal-chip .goal-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-chip .goal-del { width: 26px; height: 26px; color: inherit; opacity: .7; }
+.goal-plus { border: 1.5px dashed var(--line); background: none; color: var(--muted); font-weight: 700; font-size: 13px; border-radius: 999px; padding: 4px 11px; min-height: 30px; }
+.d-goals .goal-add { margin-top: 8px; }
+.d-score { margin-top: 10px; font-size: 14.5px; line-height: 1.7; }
+.d-num { font-size: 18px; }
+/* 地址和連結放在一起 */
+.d-addr { font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.d-addr .ic { color: var(--muted); }
+.d-links .maps-link { margin-top: 8px; }
+/* 下方固定操作列：看完詳情不用捲回最上面就能導航（2026-12-07 使用者選 GPT 的建議） */
+.d-bar { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 6px; align-items: stretch;
+  margin: 8px -16px 0; padding: 8px 12px 10px; background: var(--card); border-top: 1px solid var(--soft); }
+/* 底下 sheet 的留白（含 iPhone 底部安全區）也蓋住，內容不會從操作列下面露出來 */
+.d-bar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: calc(20px + var(--safe-b)); background: var(--card); }
+.d-go { flex: 1.6 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 48px; border-radius: 14px; font-weight: 800; text-decoration: none;
+  background: var(--teal); color: #fff; }
+.d-bb { flex: 1 1 0; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 48px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 700; }
+.d-bb .ic { margin: 0; width: 20px; height: 20px; }
+.d-bb.must-on { background: var(--pink-soft); border-color: var(--pink); color: var(--pink); }
+[data-style="ehon"] .d-bar { border-top: var(--e-thin); }
+[data-style="ehon"] .d-go { background: var(--e-water); color: var(--e-on); border: var(--e-thin); }
+[data-style="ehon"] .d-bb { background: var(--card); border: var(--e-thin); }
+[data-style="ehon"] .d-bb.must-on { background: var(--e-coral); color: var(--e-on); }
