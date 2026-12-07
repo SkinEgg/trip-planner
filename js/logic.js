@@ -19,7 +19,7 @@
   function deriveIsFood(category) {
     const segs = (category || "").split("／").map(s => s.replace(/（.*?）|\(.*?\)/g, "").trim()).filter(Boolean);
     if (segs[0] === "餐廳") return true;
-    if (!segs.length || segs[0] === "購物" || segs[0] === "風景") return false;
+    if (!segs.length || segs[0] === "購物" || segs[0] === "風景" || segs[0] === "景點") return false;
     return segs.some(s => ["美食", "咖啡", "茶", "甜點", "飲品", "茶屋", "茶館", "茶房", "茶寮"].includes(s) || /美食|咖啡|甜點/.test(s));
   }
   function gmTierOf(s) { return s == null ? null : s >= 4.5 ? "good" : s >= 4.0 ? "mid" : "bad"; }
@@ -63,71 +63,105 @@
     return n >= 2 ? n - 1 : null;
   }
 
-  /* 類型分兩層（使用者 2026-10-15 決定）：類型欄位寫成「大類／細類」，例如「餐廳／拉麵」。
-     大類只有三種；細類是篩選第二層。改這裡就會同時改篩選選單與編輯選單。 */
+  /* 分類（2026-12-07 使用者決定，取代 2026-10-15 的「大類／細類」單選）：
+     - 大類只有「景點」和「餐廳」。
+     - 餐廳：類型寫「餐廳／業態」，業態是店的主要生意，單選（FOOD_TYPES）。行動固定是「用餐」。
+     - 景點（含商店）：兩組可以複選的標籤，存在 acts、traits（都是中文字的陣列）。
+       行動 acts：散步、購物。性質 traits：室內／戶外＋古蹟、百貨…（TRAITS）。
+     - 不要「散步・室內」這種複合標籤，一個標籤一個意思。
+     - 還沒重新分類的舊資料（「風景／神社寺院」這種）照下面的 LEGACY 自動對應，畫面一樣能用。
+     - class_src 是「AI暫填」時，詳情頁會標出來；使用者在 App 裡改過分類就清掉。 */
+  // 茶飲、中華、異國：使用者 2026-12-07 加的（中華、異國參考 Google Maps 的店家類別：中華料理店／インド・中東・ブラジル料理店）
+  const FOOD_TYPES = ["拉麵", "和食", "燒肉", "居酒屋", "西餐", "中華", "異國", "咖啡", "茶飲", "甜點", "小吃"];
+  const LIGHT_FOOD = ["咖啡", "茶飲", "甜點"];
+  // 行動：id 沿用舊的大類 id（篩選設定、卡片顏色都認得）
   const GROUPS = [
-    { id: "sight", label: "風景", icon: "🌿", subs: ["神社寺院", "自然公園", "街道地標", "季節活動"] },
-    { id: "shop", label: "購物", icon: "🛍️", subs: ["百貨商場", "工藝器物", "生活雜貨", "伴手禮", "古董二手", "選物服飾"] },
-    { id: "food", label: "餐廳", icon: "🍜", subs: ["拉麵", "正餐", "小吃", "咖啡", "茶飲", "甜點"] }
+    { id: "sight", label: "散步", subs: [] },
+    { id: "shop", label: "購物", subs: [] },
+    { id: "food", label: "用餐", subs: FOOD_TYPES }
   ];
+  const ACT_LABEL = { sight: "散步", shop: "購物", food: "用餐" };
+  const ACT_ID = { "散步": "sight", "購物": "shop", "用餐": "food" };
+  const TRAITS = ["神社", "寺院", "古蹟", "自然", "公園", "美術館", "博物館", "地標", "活動", "百貨", "商店街", "工藝", "伴手禮", "雜貨", "服飾", "古董"];
+  const ENV = [{ id: "in", label: "室內" }, { id: "out", label: "戶外" }];
+  const MAIN = ["景點", "餐廳"];
+
   function splitCategory(category) {
     const [main, ...rest] = (category || "").split("／");
     return { main: main.trim(), sub: rest.join("／").trim() };
   }
-  function groupOf(item) {
-    const { main } = splitCategory(item.category);
-    const g = GROUPS.find(x => x.label === main);
-    if (g) return g.id;
-    // 舊格式的類型（尚未改成兩層的資料）
-    const c = item.category || "";
-    if (/^購物/.test(c)) return "shop";
-    if (/美食|拉麵|餐|咖啡|茶|甜點|飲品/.test(c)) return "food";
-    return "sight";
+  const cleanName = item => ((item.name || "") + " " + (item.name_clean || "")).replace(/（[^）]*）|\([^)]*\)/g, "");
+  // 舊格式（風景／購物／餐廳＋細類）的對應
+  const LEGACY_FOOD = { "拉麵": "拉麵", "咖啡": "咖啡", "茶飲": "茶飲", "甜點": "甜點", "小吃": "小吃" };
+  const LEGACY_TRAIT = { "自然公園": "自然", "季節活動": "活動", "百貨商場": "百貨", "工藝器物": "工藝", "生活雜貨": "雜貨", "伴手禮": "伴手禮", "古董二手": "古董", "選物服飾": "服飾" };
+  const isFoodCat = c => deriveIsFood(c);
+  function groupKind(item) { return isFoodCat(item.category) ? "food" : "spot"; }
+  // 餐廳的業態；舊資料的「正餐」等對不上的回傳 ""（畫面顯示「未分業態」）
+  function foodType(item) {
+    if (groupKind(item) !== "food") return "";
+    const { sub } = splitCategory(item.category);
+    return FOOD_TYPES.includes(sub) ? sub : (LEGACY_FOOD[sub] || "");
   }
-  function subOf(item) { return splitCategory(item.category).sub; }
-  // 依類型集中排序用：大類依 GROUPS 順序（風景→購物→餐廳），同大類再依細類順序；不認得的細類排在該大類最後
+  // 景點的行動（id 陣列）；餐廳＝["food"]
+  function actsOf(item) {
+    if (groupKind(item) === "food") return ["food"];
+    if (Array.isArray(item.acts) && item.acts.length) {
+      const ids = item.acts.map(a => ACT_ID[a]).filter(id => id && id !== "food");
+      if (ids.length) return GROUPS.map(g => g.id).filter(id => ids.includes(id));
+    }
+    return /^購物/.test(item.category || "") ? ["shop"] : ["sight"];
+  }
+  // 景點的性質（不含室內／戶外）
+  function traitsOf(item) {
+    if (Array.isArray(item.traits) && item.traits.some(t => TRAITS.includes(t))) return TRAITS.filter(t => item.traits.includes(t));
+    if (groupKind(item) === "food") return [];
+    const { sub } = splitCategory(item.category);
+    if (LEGACY_TRAIT[sub]) return [LEGACY_TRAIT[sub]];
+    const n = cleanName(item);
+    if (sub === "神社寺院") return [/寺|院|堂/.test(n) && !/神社|宮|大社/.test(n) ? "寺院" : "神社"];
+    if (sub === "街道地標") return [/美術館|アート|ギャラリー/i.test(n) ? "美術館" : /博物館|記念館|資料館|文学館|ミュージアム|museum/i.test(n) ? "博物館" : "地標"];
+    return [];
+  }
+  /* 室內／戶外：traits 裡寫了就照寫的（可以兩個都寫）；沒寫就自動判斷：
+     餐廳、購物、美術館、博物館、百貨＝室內；其他景點＝戶外 */
+  const INDOOR_TRAITS = ["美術館", "博物館", "百貨", "工藝", "伴手禮", "雜貨", "服飾", "古董"];
+  function envOf(item) {
+    const set = ENV.filter(e => (item.traits || []).includes(e.label)).map(e => e.id);
+    if (set.length) return { ids: set, auto: false };
+    if (groupKind(item) === "food" || actsOf(item).includes("shop") || traitsOf(item).some(t => INDOOR_TRAITS.includes(t))) return { ids: ["in"], auto: true };
+    return { ids: ["out"], auto: true };
+  }
+  const envIds = item => envOf(item).ids;
+  // 主要的行動（清單分組、卡片顏色、排序）
+  function groupOf(item) { return actsOf(item)[0]; }
+  // 卡片上的短類型文字：餐廳＝業態；景點＝前兩個性質
+  function subOf(item) {
+    if (groupKind(item) === "food") return foodType(item) || "餐廳";
+    return traitsOf(item).slice(0, 2).join("・") || ACT_LABEL[groupOf(item)];
+  }
+  // 依類型集中排序用：散步→購物→用餐；餐廳再依業態、景點再依第一個性質
   function typeRank(item) {
     const gi = GROUPS.findIndex(x => x.id === groupOf(item));
-    const subs = gi >= 0 ? GROUPS[gi].subs : [];
-    const si = subs.indexOf(subOf(item));
-    return (gi < 0 ? GROUPS.length : gi) * 100 + (si < 0 ? 99 : si);
+    const si = groupKind(item) === "food" ? FOOD_TYPES.indexOf(foodType(item)) : TRAITS.indexOf(traitsOf(item)[0]);
+    return gi * 100 + (si < 0 ? 99 : si);
   }
 
-  const SUB_ICON = {
-    "神社寺院": "⛩️", "自然公園": "🌳", "街道地標": "🏮", "季節活動": "🎆",
-    "百貨商場": "🏬", "工藝器物": "🏺", "生活雜貨": "🛍️", "伴手禮": "🎁", "古董二手": "📚", "選物服飾": "👕",
-    "拉麵": "🍜", "正餐": "🍽️", "小吃": "🍢", "咖啡": "☕", "茶飲": "🍵", "甜點": "🍡"
-  };
-  const TYPE_ICON = [
-    ["神社", "⛩️"], ["寺", "⛩️"], ["購物", "🛍️"], ["咖啡", "☕"], ["茶", "🍵"], ["甜點", "🍡"],
-    ["美食", "🍜"], ["活動", "🎏"], ["公園", "🌳"], ["自然", "🌿"], ["景點", "📍"], ["伴手禮", "🎁"]
-  ];
-  // 「街道地標」範圍很廣（美術館、橋、大學都在裡面），依名稱給比較具體的圖示（2026-12-05 UI 評估 #21）
-  const LANDMARK_ICON = [
-    [/美術館|アート|art museum/i, "🖼️"], [/博物館|記念館|資料館|ミュージアム|museum/i, "🏛️"],
-    [/橋/, "🌉"], [/大学|大學|university/i, "🎓"], [/城/, "🏯"], [/川舟|舟|遊覧船|クルーズ/, "⛵"], [/丘|展望/, "🗻"]
-  ];
-  function typeIcon(item) {
-    const sub = subOf(item);
-    if (sub === "街道地標") {
-      const n = (item.name || "") + " " + (item.name_clean || "");
+  /* 圖示（js/icons.js 的名稱）：餐廳依業態；景點依第一個有圖示的性質，地標再依名稱細分（2026-12-05 UI 評估 #21） */
+  const FOOD_ICON = { "拉麵": "ramen", "和食": "meal", "燒肉": "grill", "居酒屋": "lantern", "西餐": "cutlery", "中華": "dumpling", "異國": "globe", "咖啡": "coffee", "茶飲": "tea", "甜點": "dango", "小吃": "onigiri" };
+  const TRAIT_ICON = { "神社": "shrine", "寺院": "shrine", "古蹟": "castle", "自然": "park", "公園": "park", "美術館": "art", "博物館": "museum", "活動": "festival",
+    "百貨": "store", "商店街": "bag", "工藝": "craft", "伴手禮": "gift", "雜貨": "bag", "服飾": "shirt", "古董": "book" };
+  const LANDMARK_ICON = [[/橋/, "bridge"], [/大学|大學|university/i, "school"], [/城/, "castle"], [/川舟|舟|遊覧船|クルーズ/, "boat"], [/丘|展望/, "view"]];
+  function iconKey(item) {
+    if (groupKind(item) === "food") return FOOD_ICON[foodType(item)] || "meal";
+    const tr = traitsOf(item);
+    if (!tr.length || tr[0] === "地標") {
+      const n = cleanName(item);
       for (const [re, icon] of LANDMARK_ICON) if (re.test(n)) return icon;
+      if (tr[0] === "地標") return "lantern";
     }
-    if (SUB_ICON[sub]) return SUB_ICON[sub];
-    const g = GROUPS.find(x => x.id === groupOf(item));
-    const c = item.category || "";
-    for (const [k, v] of TYPE_ICON) if (c.includes(k)) return v;
-    return g ? g.icon : "📍";
+    for (const t of tr) if (TRAIT_ICON[t]) return TRAIT_ICON[t];
+    return groupOf(item) === "shop" ? "bag" : "pin";
   }
-  /* SVG 圖示的名稱（2026-12-07 美術改版；圖示本體在 js/icons.js）。規則和 typeIcon 一樣，
-     typeIcon 的 emoji 仍留給純文字的地方用 */
-  const EMOJI_KEY = {
-    "⛩️": "shrine", "🌳": "park", "🌿": "park", "🏮": "lantern", "🎆": "festival", "🎏": "festival",
-    "🏬": "store", "🏺": "craft", "🛍️": "bag", "🎁": "gift", "📚": "book", "👕": "shirt",
-    "🍜": "ramen", "🍽️": "meal", "🍢": "onigiri", "☕": "coffee", "🍵": "tea", "🍡": "dango",
-    "🖼️": "art", "🏛️": "museum", "🌉": "bridge", "🎓": "school", "🏯": "castle", "⛵": "boat", "🗻": "view", "📍": "pin"
-  };
-  function iconKey(item) { return EMOJI_KEY[typeIcon(item)] || "pin"; }
   // 大類的圖示名稱（快篩、清單分組標題）
   const GROUP_KEY = { sight: "park", shop: "bag", food: "ramen" };
   // 目的是抹茶的地點（目標裡有「抹茶」，使用者 2026-10-31 決定）：地圖上用抹茶色的大圖示
@@ -217,7 +251,7 @@
       const end = new Date(+(range[4] || range[1]), +range[5] - 1, +range[6]);
       const day = new Date(y, mo - 1, d);
       if (day < start || day > end) {
-        return { level: /活動/.test(item.category || "") ? "closed" : "maybe", text: "不在活動期間" };
+        return { level: /活動/.test(item.category || "") || (item.traits || []).includes("活動") ? "closed" : "maybe", text: "不在活動期間" };
       }
     }
 
@@ -329,11 +363,12 @@
 
   /* 搜尋同義詞（2026-12-03 測試 C6）：查詢裡出現其中一個寫法，就連同其他寫法一起找 */
   const SYNONYMS = [
-    ["御守", "お守り", "お守", "omamori"], ["御朱印", "ごしゅいん", "朱印", "goshuin"],
+    ["御守", "お守り", "お守", "おまもり", "omamori"], ["御朱印", "ごしゅいん", "朱印", "goshuin"],
     ["拉麵", "拉面", "ラーメン", "らーめん"], ["咖啡", "コーヒー", "珈琲", "カフェ", "cafe"],
     ["烏龍麵", "うどん", "烏冬"], ["關東煮", "おでん"], ["燒肉", "焼肉", "やきにく"],
     ["爐端燒", "炉端焼", "炉ばた焼", "ろばた"], ["麵包", "パン"], ["伴手禮", "お土産", "おみやげ", "土産"],
-    ["溫泉", "温泉", "おんせん"], ["錢湯", "銭湯"], ["甜點", "スイーツ"], ["可樂餅", "コロッケ"], ["抹茶", "まっちゃ"]
+    ["溫泉", "温泉", "おんせん"], ["錢湯", "銭湯"], ["甜點", "スイーツ"], ["可樂餅", "コロッケ"], ["抹茶", "まっちゃ"],
+    ["中華", "中華料理", "中国料理"], ["紅茶", "ティー", "tea"]
   ].map(g => g.map(norm));
   function searchVariants(q) {
     const out = new Set([q]);
@@ -377,18 +412,18 @@
     return next ? { level: "later", text: `${hm(next[0])} 開` } : { level: "closed", text: "今天已打烊" };
   }
 
+  // 推薦的「想做什麼」只放行動（2026-12-07）；室內／戶外是另外一排，可以疊在任何一個行動上（例：散步＋室內＝美術館）
   const SUGGEST = [
-    { id: "shop", label: "購物", icon: "🛍️", test: it => groupOf(it) === "shop" },
-    { id: "meal", label: "用餐", icon: "🍜", test: it => groupOf(it) === "food" && ["正餐", "拉麵", "小吃"].includes(subOf(it)) },
-    { id: "snack", label: "點心", icon: "🍰", test: it => groupOf(it) === "food" && ["咖啡", "茶飲", "甜點", "小吃"].includes(subOf(it)) },
-    { id: "walk-out", label: "散步・戶外", icon: "🌳", test: it => groupOf(it) === "sight" },
-    { id: "walk-in", label: "散步・室內", icon: "🏬", test: it => subOf(it) === "百貨商場" },
-    { id: "hot", label: "社群熱推", icon: "🔥", test: hasHot }
+    { id: "walk", label: "散步", test: it => actsOf(it).includes("sight") },
+    { id: "shop", label: "購物", test: it => actsOf(it).includes("shop") },
+    { id: "meal", label: "用餐", test: it => groupKind(it) === "food" && !LIGHT_FOOD.includes(foodType(it)) },
+    { id: "snack", label: "點心", test: it => groupKind(it) === "food" && [...LIGHT_FOOD, "小吃"].includes(foodType(it)) },
+    { id: "hot", label: "社群熱推", test: hasHot }
   ];
 
   window.Logic = {
     esc, norm, deriveIsFood, gmTierOf, tabelogTierOf, comboScore, goalList, openGoals, isHotGoal, hasHot, repeatScore, mentionCount, HOT_GOAL,
-    GROUPS, splitCategory, groupOf, subOf, typeRank, typeIcon, iconKey, GROUP_KEY, isGinkgo, isMatcha, verifyLevel,
+    GROUPS, FOOD_TYPES, TRAITS, ACT_LABEL, MAIN, splitCategory, groupKind, foodType, actsOf, traitsOf, groupOf, subOf, typeRank, iconKey, GROUP_KEY, isGinkgo, isMatcha, verifyLevel, ENV, envOf, envIds,
     regionKeys, regionLabel,
     closedOn, sameDay, dateLabel, distanceM, fmtDistance, newId, mapsUrl, navUrl, travelMinutes, SUGGEST,
     majorCautions, searchVariants, openStatus

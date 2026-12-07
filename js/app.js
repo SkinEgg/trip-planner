@@ -9,14 +9,14 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.07f";
+  const APP_VERSION = "2026.12.07h";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
   /* ---------------- 狀態 ---------------- */
   const saved = LS.get("tripapp.ui.v1", {});
   // 篩選的預設值（「全部清除」也回到這裡）
-  const FILTER_DEFAULTS = () => ({ must: false, groups: [], subs: [], prefs: [], munis: [], regions: [], tags: [], goals: [], verify: "", minFood: "", hideClosed: false, showArchived: false });
+  const FILTER_DEFAULTS = () => ({ must: false, groups: [], subs: [], prefs: [], munis: [], regions: [], tags: [], env: [], traits: [], goals: [], verify: "", minFood: "", hideClosed: false, showArchived: false });
   const state = {
     tab: saved.tab || "map",
     trip: saved.trip || CFG.defaultTrip,
@@ -31,6 +31,8 @@
     me: null,           // 我的位置 [lat, lng]
     f: Object.assign(FILTER_DEFAULTS(), saved.v === 2 ? saved.f : {})
   };
+  // 2026-12-07 分類改版：細類只剩餐廳業態，舊的細類（神社寺院等）不沿用
+  state.f.subs = state.f.subs.filter(s => L_.FOOD_TYPES.includes(s));
   // v: 2 = 地區改三層後的篩選格式；舊版存的篩選條件不沿用
   function persistUi() { LS.set("tripapp.ui.v1", { v: 2, tab: state.tab, trip: state.trip, sort: state.sort, f: state.f }); }
   // 旅程設定：沒有地圖中心的旅程（剛新增、目的地查不到）先看整個日本，加了地點後自動縮放到地點
@@ -61,7 +63,7 @@
     return `<div class="empty"><img class="empty-art" src="img/empty_travel.jpg" width="408" height="360" alt="" loading="lazy"><p>${msg}</p>${extra || ""}</div>`;
   }
   // 推薦分頁「想做什麼」的圖示
-  const SUGGEST_KEY = { shop: "bag", meal: "ramen", snack: "dango", "walk-out": "park", "walk-in": "store", hot: "hot" };
+  const SUGGEST_KEY = { walk: "park", shop: "bag", meal: "ramen", snack: "dango", hot: "hot" };
   // 下方分頁的圖示
   const NAV_KEY = { map: "map", list: "list", schedule: "calendar", rec: "sparkle", tools: "toolbox", more: "more" };
   // 右上角同步狀態的開頭符號（Store 的狀態文字是「💾 本機模式」這種格式）
@@ -142,15 +144,19 @@
     return null;
   }
 
-  /* 類型兩層篩選：沒選任何類型＝全部；某大類底下有選細類，就只留那些細類；
-     只選了大類（沒選它的細類）＝整個大類 */
+  /* 行動篩選（2026-12-07 分類改版）：沒選＝全部；選了幾個行動，地點有其中一個就留下
+     （一個景點可以同時是散步和購物）。用餐底下有選業態，餐廳就只留那些業態 */
   function categoryPasses(it) {
     const f = state.f;
     if (!f.groups.length && !f.subs.length) return true;
-    const g = L_.GROUPS.find(x => x.id === L_.groupOf(it));
-    const pickedSubs = g ? f.subs.filter(s => g.subs.includes(s)) : [];
-    if (pickedSubs.length) return pickedSubs.includes(L_.subOf(it));
-    return f.groups.includes(L_.groupOf(it));
+    const acts = L_.actsOf(it);
+    if (acts.includes("food") && f.subs.length) return f.subs.includes(L_.foodType(it));
+    return f.groups.some(g => acts.includes(g));
+  }
+  // 性質篩選：選了幾個，有其中一個就留下
+  function traitPasses(it) {
+    const f = state.f;
+    return !f.traits.length || L_.traitsOf(it).some(t => f.traits.includes(t));
   }
 
   /* 地區三層篩選：同一個縣市底下有選區市，就只留那些區市；同一個區市底下有選車站，就只留那些車站 */
@@ -171,14 +177,16 @@
     if (f.must && !it.must_go) return false;
     if (!regionPasses(it)) return false;
     if (!categoryPasses(it)) return false;
+    if (!traitPasses(it)) return false;
     if (f.tags.length && !(it.tags || []).some(t => f.tags.includes(t))) return false;
+    if (f.env.length && !L_.envIds(it).some(e => f.env.includes(e))) return false;
     if (f.goals.length && !L_.goalList(it).some(g => f.goals.includes(g.name))) return false;
     if (f.verify && L_.verifyLevel(it.verify) !== f.verify) return false;
     // 餐飲分數至少：只留下有評分、達到門檻的餐廳（非餐飲沒有餐飲分數，一併排除）
     if (f.minFood && !(L_.comboScore(it) != null && L_.comboScore(it) >= +f.minFood)) return false;
     if (f.hideClosed) { const c = L_.closedOn(it, state.date).level; if (c === "closed" || c === "gone") return false; }
     if (state.q) {
-      const hay = L_.norm([it.name, it.name_clean, it.region, it.category, it.address, it.notes, it.cautions, it.user_notes, it.highlights, (it.tags || []).join(" "), L_.goalList(it).map(g => g.name).join(" ")].join(" "));
+      const hay = L_.norm([it.name, it.name_clean, it.region, it.category, it.address, it.notes, it.cautions, it.user_notes, it.highlights, (it.tags || []).join(" "), L_.traitsOf(it).join(" "), L_.foodType(it), L_.goalList(it).map(g => g.name).join(" ")].join(" "));
       if (!searchQs().some(q => hay.includes(q))) return false;
     }
     return true;
@@ -189,7 +197,7 @@
   function filtered() { return tripItems().filter(passes); }
   function activeFilterCount() {
     const f = state.f;
-    return f.prefs.length + f.munis.length + f.regions.length + f.subs.length + f.tags.length + f.goals.length + (f.verify ? 1 : 0) + (f.minFood ? 1 : 0) + (f.hideClosed ? 1 : 0) + (f.showArchived ? 1 : 0);
+    return f.prefs.length + f.munis.length + f.regions.length + f.subs.length + f.tags.length + f.env.length + f.traits.length + f.goals.length + (f.verify ? 1 : 0) + (f.minFood ? 1 : 0) + (f.hideClosed ? 1 : 0) + (f.showArchived ? 1 : 0);
   }
 
   /* 分數顯示（2026-11-22 使用者決定取消期待評分，只保留餐飲分數）：
@@ -248,7 +256,7 @@
     const st = window.Store.status.text || "", sp = st.indexOf(" ");
     $("#syncPill").innerHTML = sp > 0 ? `<span class="sp-ic">${SYNC_KEY[st.slice(0, sp)] ? IC(SYNC_KEY[st.slice(0, sp)]) : esc(st.slice(0, sp))}</span><span class="sp-tx"> ${esc(st.slice(sp + 1))}</span>` : esc(st);
     $("#syncPill").title = st;
-    const groupsPresent = new Set(tripItems().map(L_.groupOf));
+    const groupsPresent = new Set(tripItems().flatMap(L_.actsOf));
     const n = activeFilterCount();
     // 快篩可以左右滑；「篩選」放在滑動區外面，不會蓋住最後一個快篩（2026-12-05 UI 評估 #7）
     $("#quickRow").innerHTML =
@@ -282,10 +290,35 @@
   }
   function toggleIn(arr, v) { const i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); }
 
-  $("#dateBtn").addEventListener("click", () => {
+  function openNativeDate() {
     const inp = $("#dateInput");
     inp.value = ymd(state.date);
     try { inp.showPicker(); } catch (e) { inp.focus(); inp.click(); }
+  }
+  /* 上方日期按鈕（2026-12-07 第二次人格測試 C2）：先列今天和旅程的每一天，
+     不在裡面的才點「其他日期…」開系統日曆（系統日曆從今天開始，要滑好幾個月） */
+  $("#dateBtn").addEventListener("click", () => {
+    const days = tripDays();
+    if (!days.length) { openNativeDate(); return; }
+    showOverlay("day");
+    const chip = (v, label, on) => `<button class="chip ${on ? "on" : ""}" data-day="${v}">${esc(label)}</button>`;
+    $("#daySheet").innerHTML = `
+      <div class="sheet-head"><h2>查看哪一天的公休</h2><button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button></div>
+      <div class="chips">${chip("today", "今天 " + L_.dateLabel(today()), L_.sameDay(state.date, today()))}</div>
+      <div class="f-title" style="margin-top:12px">旅程</div>
+      <div class="chips day-chips">${days.map(d => { const dt = new Date(d + "T00:00:00"); return chip(d, L_.dateLabel(dt), L_.sameDay(dt, state.date)); }).join("")}</div>
+      <button class="btn" style="width:100%;margin-top:14px" data-day="other">${IC("calendar")}其他日期…</button>`;
+  });
+  $("#daySheet").addEventListener("click", e => {
+    if (e.target.closest("[data-close]")) { closeOverlay(); return; }
+    const b = e.target.closest("[data-day]"); if (!b) return;
+    const v = b.dataset.day;
+    // 系統日曆要在點擊當下打開（iOS 不接受延遲呼叫）
+    if (v === "other") { openNativeDate(); closeOverlay(); return; }
+    closeOverlay();
+    state.date = v === "today" ? today() : new Date(v + "T00:00:00");
+    changed();
+    toast("查看 " + L_.dateLabel(state.date) + " 的公休狀態");
   });
   $("#dateInput").addEventListener("change", e => {
     const v = e.target.value;
@@ -302,13 +335,13 @@
      「營業未確認」和「店休要確認」意思重疊，同時出現時只留後者；
      神社寺院、自然公園，以及沒寫營業時間的街道地標，本來就沒有「營業」概念，不標營業未確認（2026-12-05 UI 評估 #3） */
   const CAUTION_TIER = { "要訂位": [1, "phone"], "建議訂位": [1, "phone"], "店休要確認": [1, "question"], "排隊久": [2, "people"] };
-  const NO_HOURS_SUB = ["神社寺院", "自然公園"];
+  const NO_HOURS_TRAITS = ["神社", "寺院", "自然", "公園"];   // 不太需要營業時間的性質：沒寫營業時間也不標「營業未確認」
   function badgeList(it, withClosed) {
     const out = [];
     const cautions = L_.majorCautions(it);
     const c = withClosed ? closedInfo(it) : null;
-    const sub = L_.subOf(it);
-    const skipUnk = c && c.cls === "b-unk" && (cautions.includes("店休要確認") || NO_HOURS_SUB.includes(sub) || (sub === "街道地標" && !it.hours));
+    const tr = L_.groupKind(it) === "food" ? [] : L_.traitsOf(it);
+    const skipUnk = c && c.cls === "b-unk" && (cautions.includes("店休要確認") || tr.some(t => NO_HOURS_TRAITS.includes(t)) || (tr.includes("地標") && !it.hours));
     if (c && !skipUnk) {
       const text = c.text;
       out.push(c.cls === "b-closed" ? { tier: 0, cls: "b-closed", icon: "closed", text }
@@ -360,15 +393,26 @@
     else if (sort === "repeat") list.sort(repeatCompare);
     else if (sort === "rec") list.sort(recCompare);
     else list.sort(typeCompare);
+    // 搜尋時名稱完全相符、開頭相符的排最前面，而且不分組（2026-12-07 第二次人格測試 C9：搜「岡山城」先出現岡山後楽園）
+    if (state.q) {
+      const qs = searchQs();
+      const rank = it => {
+        const ns = [it.name, it.name_clean].filter(Boolean).map(L_.norm);
+        return ns.some(n => qs.includes(n)) ? 0 : ns.some(n => qs.some(q => n.startsWith(q))) ? 1 : ns.some(n => qs.some(q => n.includes(q))) ? 2 : 3;
+      };
+      const r = new Map(list.map(it => [it.id, rank(it)]));
+      list = list.map((it, i) => [it, i]).sort((a, b) => r.get(a[0].id) - r.get(b[0].id) || a[1] - b[1]).map(x => x[0]);
+    }
 
     const total = tripItems().filter(x => !x.archived).length;
-    // 距離、社群熱推、餐飲分數排序不分組，最前面就是最近／最常被提到的／分數最高的（餐飲 2026-12-03 起）
-    const grouped = sort !== "dist" && sort !== "repeat" && sort !== "food";
+    // 距離、社群熱推、餐飲分數排序不分組，最前面就是最近／最常被提到的／分數最高的（餐飲 2026-12-03 起）；搜尋中也不分組
+    const grouped = sort !== "dist" && sort !== "repeat" && sort !== "food" && !state.q;
     const sortNote = state.sort === "dist"
       ? (state.me ? ` · 依直線距離 <button class="link-btn" data-relocate>${IC("pin")}更新位置</button>` : " · 取得位置中…（暫依類型排序）")
       : sort === "rec" ? " · 必去優先，再依餐飲分數"
       : sort === "food" ? " · 餐飲分數高→低（沒有評分的排最後）"
       : sort === "repeat" ? " · 社群熱推重複多→少（沒有重複的排最後）"
+      : state.q ? " · 名稱符合的排前面"
       : " · 依地區分組、類型集中";
     const toggleAll = grouped && list.length ? ` · <button class="link-btn" data-expand="1">全部展開</button> <button class="link-btn" data-expand="0">全部收合</button>` : "";
     // 有篩選條件時直接在清單上方給「清除篩選」（篩選會一直保留，2026-12-03 測試 C12）
@@ -442,6 +486,13 @@
     const c = e.target.closest(".card"); if (c) openDetail(c.dataset.id);
   });
   $("#searchInput").addEventListener("input", e => { state.q = e.target.value.trim(); renderList(); });
+  // 鍵盤使用者：頁面第一個 Tab 就是「跳到搜尋」（2026-12-07 第二次人格測試，GPT：電腦版要按約 41 次 Tab 才到搜尋框）
+  $("#skipSearch").addEventListener("click", e => {
+    e.preventDefault();
+    if (overlay) hideOverlays(true);
+    switchTab("list");
+    $("#searchInput").focus();
+  });
   $("#sortSel").addEventListener("change", e => {
     state.sort = e.target.value;
     persistUi(); renderList();
@@ -566,7 +617,44 @@
     if (!note) { note = document.createElement("div"); note.className = "map-note"; $("#mapView").appendChild(note); }
     note.textContent = missing ? `另有 ${missing} 筆沒有座標，只在清單顯示` : "";
     note.hidden = !missing || !!state.sel;
+    // 地圖和清單用同一組篩選；有篩選時在地圖上方說清楚，可以一鍵清除（2026-12-07 第二次人格測試 C1）
+    const fs = filterSummary();
+    let mf = $("#mapView .map-filter");
+    if (!mf) {
+      mf = document.createElement("div"); mf.className = "map-filter"; $("#mapView").appendChild(mf);
+      L.DomEvent.disableClickPropagation(mf);
+      mf.addEventListener("click", e => {
+        if (e.target.closest("[data-mf='clear']")) { clearAllFilters(); toast("已清除篩選，地圖顯示全部地點"); }
+        else if (e.target.closest("[data-mf='edit']")) openFilter();
+      });
+    }
+    mf.hidden = !fs.length;
+    $("#mapView").classList.toggle("has-mf", !!fs.length);
+    if (fs.length) mf.innerHTML = `<button class="mf-text" data-mf="edit">${IC("filter")}<span>只顯示：${esc(fs.join("、"))}</span></button><button class="mf-clear" data-mf="clear">清除</button>`;
     renderPeek();
+  }
+  // 目前的篩選條件，寫成一句話（地圖上方的提示用）
+  function filterSummary() {
+    const f = state.f, out = [];
+    const last = k => k.split("／").pop();
+    if (state.q) out.push(`搜尋「${state.q}」`);
+    if (f.must) out.push("必去");
+    f.groups.forEach(id => { const g = L_.GROUPS.find(x => x.id === id); const subs = g ? f.subs.filter(s => g.subs.includes(s)) : []; out.push(subs.length ? subs.join("・") : g ? g.label : id); });
+    f.env.forEach(id => out.push((L_.ENV.find(e => e.id === id) || {}).label || id));
+    f.traits.forEach(t => out.push(t));
+    [...f.prefs.filter(p => !f.munis.some(m => m.startsWith(p + "／"))), ...f.munis.filter(m => !f.regions.some(r => r.startsWith(m + "／"))), ...f.regions].forEach(k => out.push(last(k)));
+    f.goals.forEach(g => out.push("目標 " + g));
+    f.tags.forEach(t => out.push("#" + t));
+    if (f.minFood) out.push(`餐飲 ${f.minFood} 以上`);
+    if (f.verify) out.push({ ok: "已驗證", partial: "部分驗證", warn: "未驗證" }[f.verify] || f.verify);
+    if (f.hideClosed) out.push(`${L_.dateLabel(state.date)} 有開`);
+    if (f.showArchived) out.push("含已封存");
+    return out;
+  }
+  function clearAllFilters() {
+    Object.assign(state.f, FILTER_DEFAULTS());
+    state.q = ""; $("#searchInput").value = "";
+    changed();
   }
   // 選取：標記放大＋光圈，地圖移過去並放大到至少 15 級（沿用舊版第 9 版的行為）
   function selectOnMap(id) {
@@ -672,7 +760,7 @@
 
   /* ---------------- 抽屜（篩選／詳情）與返回鍵 ---------------- */
   let overlay = null;
-  const OVERLAYS = ["filter", "detail", "trip", "pick", "sched", "tool"];   // 各有 #xxxBackdrop 與 #xxxSheet
+  const OVERLAYS = ["filter", "detail", "trip", "pick", "sched", "tool", "day"];   // 各有 #xxxBackdrop 與 #xxxSheet
   function showOverlay(name) {
     hideOverlays(true);
     overlay = name;
@@ -721,14 +809,17 @@
         }).join("")}</div>` : ""}
       </div>`;
     }).join("");
-    // 類型兩層：大類一列，底下是它在資料裡實際有的細類
-    const catHtml = L_.GROUPS.filter(g => items.some(it => L_.groupOf(it) === g.id)).map(g => {
-      const present = g.subs.filter(s => items.some(it => L_.groupOf(it) === g.id && L_.subOf(it) === s));
+    // 行動一列；用餐底下是資料裡實際有的業態（2026-12-07 分類改版）
+    const catHtml = L_.GROUPS.filter(g => items.some(it => L_.actsOf(it).includes(g.id))).map(g => {
+      const present = g.subs.filter(s => items.some(it => L_.foodType(it) === s));
       return `<div class="cat-group">
         ${chip("groups", g.id, g.label, f.groups.includes(g.id), "", L_.GROUP_KEY[g.id])}
         <div class="chips cat-subs">${present.map(s => chip("subs", s, s, f.subs.includes(s), `data-g="${g.id}"`)).join("")}</div>
       </div>`;
     }).join("");
+    // 景點性質：資料裡有的才列，標上筆數
+    const traitHtml = L_.TRAITS.map(t => [t, visible.filter(it => L_.traitsOf(it).includes(t)).length]).filter(([, n]) => n)
+      .map(([t, n]) => chip("traits", t, `${t} ${n}`, f.traits.includes(t))).join("");
     const sw = (key, label) => `<div class="f-row"><span>${label}</span><label class="switch"><input type="checkbox" role="switch" aria-label="${label}" data-sw="${key}" ${f[key] ? "checked" : ""}><span></span></label></div>`;
     // 旅程的每一天直接列出來，不用從日曆滑（2026-12-03 測試 C5）
     const days = tripDays();
@@ -755,9 +846,17 @@
         <div class="chips">${goals.map(g => chip("goals", g, `${g} ${goalCount[g]}`, f.goals.includes(g))).join("")}</div>
       </div>` : ""}
       <div class="f-sec">
-        <div class="f-title">類型${f.groups.length || f.subs.length ? '<button data-f="clr-cats">清除</button>' : ""}</div>
+        <div class="f-title">想做什麼${f.groups.length || f.subs.length ? '<button data-f="clr-cats">清除</button>' : ""}</div>
         ${catHtml}
       </div>
+      <div class="f-sec">
+        <div class="f-title">室內／戶外${f.env.length ? '<button data-f="clr-env">清除</button>' : ""}</div>
+        <div class="chips">${L_.ENV.map(e => chip("env", e.id, `${e.label} ${visible.filter(it => L_.envIds(it).includes(e.id)).length}`, f.env.includes(e.id), "", e.id === "in" ? "store" : "park")).join("")}</div>
+      </div>
+      ${traitHtml ? `<div class="f-sec">
+        <div class="f-title">景點性質${f.traits.length ? '<button data-f="clr-traits">清除</button>' : ""}</div>
+        <div class="chips">${traitHtml}</div>
+      </div>` : ""}
       <div class="f-sec">
         <div class="f-title">地區（縣市 › 區市 › 車站）${f.prefs.length || f.munis.length || f.regions.length ? '<button data-f="clr-regions">清除</button>' : ""}</div>
         ${regionHtml}
@@ -786,13 +885,15 @@
       if (e.target.closest("[data-close]")) { closeOverlay(); return; }
       const b = e.target.closest("[data-f]"); if (!b) return;
       const k = b.dataset.f;
-      if (k === "date") { $("#dateBtn").click(); return; }
+      if (k === "date") { openNativeDate(); return; }
       if (k === "today") state.date = today();
       else if (k === "day") state.date = new Date(b.dataset.v + "T00:00:00");
       else if (k === "reset") Object.assign(state.f, FILTER_DEFAULTS());
       else if (k === "clr-regions") { state.f.prefs = []; state.f.munis = []; state.f.regions = []; }
       else if (k === "clr-cats") { state.f.groups = []; state.f.subs = []; }
       else if (k === "clr-goals") state.f.goals = [];
+      else if (k === "clr-env") state.f.env = [];
+      else if (k === "clr-traits") state.f.traits = [];
       else if (k === "subs") {
         // 選細類時一併選它的大類；細類全取消時大類維持選取
         toggleIn(state.f.subs, b.dataset.v);
@@ -859,17 +960,27 @@
   function highlightsHtml(text) {
     const lines = String(text || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     const items = []; let src = "";
+    // 收起來時也要先看到的點（2026-12-07 第二次人格測試 C5：吉備津神社的御守價格在第 5 點，被收起來，GPT 以為沒有）
+    const KEY = /^(?:御守|お守り|御朱印|授與品|授与品|招牌|必點|必吃|推薦)/;
     for (const line of lines) {
       const m = line.match(/^(?:(\d{1,2})️?⃣|(\u{1F51F})|(\d{1,2})[.、)）])\s*/u);
-      if (m) items.push(`<li><span class="hl-n">${m[1] || (m[2] ? "10" : m[3])}</span><span>${richText(line.slice(m[0].length), { lead: true })}</span></li>`);
+      if (m) {
+        const body = line.slice(m[0].length);
+        items.push({ key: KEY.test(body), html: `<li><span class="hl-n">${m[1] || (m[2] ? "10" : m[3])}</span><span>${richText(body, { lead: true })}</span></li>` });
+      }
       else if (/^[（(]?(?:來源|出處|source)/i.test(line)) src += `<div>${esc(line.replace(/^[（(]\s*/, "").replace(/[）)]\s*$/, "").replace(/^(?:來源|出處|source)\s*[:：]\s*/i, ""))}</div>`;
-      else items.push(`<li class="hl-plain"><span>${richText(line)}</span></li>`);
+      else items.push({ key: false, html: `<li class="hl-plain"><span>${richText(line)}</span></li>` });
     }
     const SHOW = 4, FOLD_AT = 6;
-    const ol = list => `<ol class="hl-list">${list.join("")}</ol>`;
+    const ol = list => `<ol class="hl-list">${list.map(x => x.html).join("")}</ol>`;
     let html = "";
-    if (items.length >= FOLD_AT) html = ol(items.slice(0, SHOW)) +
-      `<details class="hl-more"><summary>再看 ${items.length - SHOW} 點</summary>${ol(items.slice(SHOW))}</details>`;
+    if (items.length >= FOLD_AT) {
+      // 先放重點（御守、御朱印…），剩下的名額照順序補；顯示時維持原本的順序和編號
+      const keys = items.filter(x => x.key).slice(0, SHOW);
+      const pick = new Set(keys.concat(items.filter(x => !x.key).slice(0, SHOW - keys.length)));
+      const shown = items.filter(x => pick.has(x)), rest = items.filter(x => !pick.has(x));
+      html = ol(shown) + `<details class="hl-more"><summary>再看 ${rest.length} 點</summary>${ol(rest)}</details>`;
+    }
     else if (items.length) html = ol(items);
     return html + (src ? `<details class="hl-src"><summary>來源</summary>${src}</details>` : "");
   }
@@ -902,7 +1013,9 @@
       it.is_food
         ? `<div>餐飲 <b class="d-num">${food ?? "—"}</b><span class="paren">${gm || tb ? `（${[gm, tb].filter(Boolean).join(" ＋ ")}）` : "（沒有評分）"}</span></div>`
         : "",
-      rep != null ? `<div>社群熱推 <b class="d-num">${rep + 1}</b> 次<span class="paren">（重複分數 +${rep}）</span></div>` : ""
+      // 自己又看到一次推薦就按 ＋1（2026-12-07 使用者決定：當作自己操作的一部分，Claude 整理來源時也照樣記）
+      `<div class="d-hot">${rep != null ? `社群熱推 <b class="d-num">${rep + 1}</b> 次<span class="paren">（重複分數 +${rep}）</span>`
+        : L_.mentionCount(it) ? `社群熱推 <b class="d-num">${L_.mentionCount(it)}</b> 次` : `<span class="small">又看到別人推薦？</span>`}<button class="hot-plus" data-act="hot-plus">${IC("hot")}＋1</button></div>`
     ].join("");
     // 目標：只是清單，不計分（2026-11-22）。2026-12-07 改成一排小標籤，按「＋ 新增」才出現輸入框
     const goals = L_.goalList(it);
@@ -914,7 +1027,12 @@
       it.archived ? '<span class="badge b-arch">已封存</span>' : "",
       { ok: `<span class="vlv v-ok">${IC("verified")}已驗證</span>`, partial: `<span class="vlv v-partial">${IC("partial")}部分驗證</span>`, warn: `<span class="vlv v-warn">${IC("unverified")}未驗證／有疑慮</span>`, none: "" }[L_.verifyLevel(it.verify)]
     ].filter(Boolean).join(" ");
-    const closedBadge = c ? `<span class="badge ${c.cls}">${IC(c.cls === "b-unk" ? "question" : "closed")}${esc(c.text)}</span>` : "";
+    // 有開也要說（2026-12-07 第二次人格測試 C12）：只有公休規則寫得明確、判斷這天有開時才顯示
+    const openDay = !c && L_.closedOn(it, state.date).level === "open";
+    const closedBadge = c ? `<span class="badge ${c.cls}">${IC(c.cls === "b-unk" ? "question" : "closed")}${esc(c.text)}</span>`
+      : openDay ? `<span class="badge b-open">${IC("check")}${esc(dayWord())}有開</span>` : "";
+    const env = L_.envOf(it);
+    const envText = env.ids.map(id => L_.ENV.find(e => e.id === id).label).join("・");
     // 圖片：網址型直接從來源網站讀取（不複製檔案）；storage 型是使用者提供、放在 Supabase 私人空間的圖，
     // 登入後才取得臨時網址。讀不到就整張隱藏
     const photos = (Array.isArray(it.photos) ? it.photos : []).filter(p => p && (p.url || p.storage));
@@ -926,15 +1044,25 @@
       </figure>`).join("")}</div>` : "";
     // Google Maps 店家詳細資料（評論、照片、營業時間）：有查證時存的地點連結就用它，沒有就用名稱＋地址搜尋
     const placeUrl = it.maps_url || L_.mapsUrl(it);
-    // 類型：大類＋細類兩個選單（存成「大類／細類」）
-    const categoryField = item => {
-      const { main, sub } = L_.splitCategory(item.category);
-      const g = L_.GROUPS.find(x => x.label === main);
-      return `<div class="field"><label>類型</label><div class="cat-edit">
-        <select data-edit="cat-main"><option value="">（選大類）</option>${L_.GROUPS.map(x => `<option ${x.label === main ? "selected" : ""}>${x.label}</option>`).join("")}</select>
-        <select data-edit="cat-sub" ${g ? "" : "disabled"}><option value="">（選細類）</option>${(g ? g.subs : []).map(s => `<option ${s === sub ? "selected" : ""}>${s}</option>`).join("")}</select>
-      </div>${!g && item.category ? `<div class="small">目前：${esc(item.category)}（舊格式）</div>` : ""}</div>`;
-    };
+    /* 分類（2026-12-07 改版）：大類「景點／餐廳」；餐廳選一個業態；景點的行動、性質可以複選；室內／戶外所有地點都能改。
+       點一下就存（data-cls） */
+    const kind = L_.groupKind(it), ft = L_.foodType(it), acts = L_.actsOf(it), traits = L_.traitsOf(it);
+    const envSet = L_.ENV.filter(e => (it.traits || []).includes(e.label)).map(e => e.label);
+    const cc = (k, v, on, label) => `<button class="chip ${on ? "on" : ""}" data-cls="${k}" data-v="${esc(v)}" aria-pressed="${on}">${esc(label || v)}</button>`;
+    const categoryField = () => `<div class="field cls-edit"><label>分類${it.class_src ? '<span class="paren">（AI暫填，改過就算你的）</span>' : ""}</label>
+      <div class="chips">${L_.MAIN.map(m => cc("main", m, (m === "餐廳") === (kind === "food"))).join("")}</div>
+      ${kind === "food"
+        ? `<div class="cls-row"><span class="d-sub">業態</span><div class="chips">${L_.FOOD_TYPES.map(t => cc("food", t, t === ft)).join("")}</div></div>`
+        : `<div class="cls-row"><span class="d-sub">行動</span><div class="chips">${["sight", "shop"].map(a => cc("act", L_.ACT_LABEL[a], acts.includes(a))).join("")}</div></div>
+           <div class="cls-row"><span class="d-sub">性質</span><div class="chips">${L_.TRAITS.map(t => cc("trait", t, traits.includes(t))).join("")}</div></div>`}
+      <div class="cls-row"><span class="d-sub">室內／戶外</span><div class="chips">${L_.ENV.map(e => cc("env", e.label, envSet.includes(e.label))).join("")}</div>
+        ${envSet.length ? "" : `<div class="small">沒選＝自動判斷（目前：${esc(envText)}）</div>`}</div>
+    </div>`;
+    // 詳情上方的分類小標籤
+    const clsChips = (kind === "food" ? ["餐廳", ft || "未分業態"] : [...acts.map(a => L_.ACT_LABEL[a]), ...traits])
+      .map(t => `<span class="cls-chip">${esc(t)}</span>`).join("")
+      + (envText ? `<span class="cls-chip env">${esc(envText)}${env.auto ? '<span class="paren">（自動）</span>' : ""}</span>` : "")
+      + (it.class_src ? `<span class="paren">（${esc(it.class_src)}）</span>` : "");
     const field = (key, label, area) => `<div class="field"><label>${label}</label>${area
       ? `<textarea data-edit="${key}">${esc(it[key] || "")}</textarea>`
       : `<input data-edit="${key}" value="${esc(key === "tags" ? (it.tags || []).join("、") : (it[key] || ""))}">`}</div>`;
@@ -946,7 +1074,8 @@
       </div>
       ${photoHtml}
       ${badges ? `<div class="status-line">${badges}</div>` : ""}
-      ${it.region || it.category ? `<div class="d-meta">${[esc((it.region || "").split("／").join(" › ")), esc(it.category || "")].filter(Boolean).join("<span class=\"sep\">·</span>")}</div>` : ""}
+      ${it.region ? `<div class="d-meta">${esc(it.region.split("／").join(" › "))}</div>` : ""}
+      <div class="d-class">${clsChips}</div>
       ${it.hours || it.closed || closedBadge ? `<div class="d-block d-hours">
         <div class="d-label">${IC("clock")}營業${closedBadge}</div>
         ${it.hours ? `<div class="d-text">${richText(it.hours, { times: true })}</div>` : ""}
@@ -986,8 +1115,9 @@
         </div>
       </details>
       <details class="more"><summary>${IC("edit")}編輯資料</summary>
+        ${categoryField()}
         <div class="edit-grid">
-          ${field("region", "地區（縣市／區市／車站）")}${categoryField(it)}${field("tags", "標籤（用、分隔）")}
+          ${field("region", "地區（縣市／區市／車站）")}${field("tags", "標籤（用、分隔）")}
           ${field("hours", "營業時間")}${field("closed", "公休日")}${field("address", "地址")}
           ${field("highlights", "特色（御守、推薦料理等）", true)}
           ${field("user_notes", "備註（自己加註，例：需排隊）", true)}${field("cautions", "注意事項（只營業特定時段、需預約等）", true)}
@@ -1018,6 +1148,8 @@
     const id = state.detail; const it = id && getItem(id);
     if (e.target.closest("[data-close]")) { closeOverlay(); return; }
     if (!it) return;
+    const cl = e.target.closest("[data-cls]");
+    if (cl) { editClass(it, cl.dataset.cls, cl.dataset.v); return; }
     const gd = e.target.closest("[data-goal-del]");
     if (gd) {
       // 先確認：刪掉「社群熱推」會連提到的次數一起消失（2026-12-05 UI 評估 #5）
@@ -1032,6 +1164,14 @@
     if (a.dataset.act === "goal-plus") {
       const inp = $("#detailSheet .goal-add");
       inp.hidden = false; a.hidden = true; inp.focus();
+      return;
+    }
+    if (a.dataset.act === "hot-plus") {
+      // 沒記過的地點：原本那次＋這次＝2 次。舊名稱「重複提及 ×N」一起換成「社群熱推」
+      const n = Math.max(L_.mentionCount(it), 1) + 1;
+      const rest = L_.goalList(it).filter(g => !L_.isHotGoal(g));
+      window.Store.patch(id, { goals: rest.concat([{ name: L_.HOT_GOAL, n }]) });
+      toast(`社群熱推記為 ${n} 次`);
       return;
     }
     if (a.dataset.act === "must") window.Store.patch(id, { must_go: !it.must_go });
@@ -1073,20 +1213,32 @@
       toast(booked ? "已預約：設為必去" : "已新增目標");
       return;
     }
-    else if (key === "cat-main") {
-      // 換大類：細類清空，等使用者選
-      t.blur(); window.Store.patch(state.detail, Object.assign({ category: t.value }, foodFields(t.value)));
-      toast("已儲存大類，請再選細類"); return;
-    } else if (key === "cat-sub") {
-      const main = L_.splitCategory(getItem(state.detail).category).main;
-      fields.category = t.value ? main + "／" + t.value : main;
-      Object.assign(fields, foodFields(fields.category));
-    }
     else fields[key] = t.value;
     t.blur();
     window.Store.patch(state.detail, fields);
     toast("已儲存");
   });
+  /* 改分類（2026-12-07）：舊格式的地點第一次改時，把目前自動對應的行動、性質寫進資料。
+     使用者改過就把 class_src（AI暫填）清掉 */
+  function editClass(it, k, v) {
+    const kind = L_.groupKind(it);
+    let acts = kind === "food" ? [] : L_.actsOf(it).map(a => L_.ACT_LABEL[a]);
+    let traits = L_.traitsOf(it).concat(L_.ENV.map(e => e.label).filter(l => (it.traits || []).includes(l)));
+    let category = kind === "food" ? "餐廳" + (L_.foodType(it) ? "／" + L_.foodType(it) : "") : "景點";
+    const tog = (arr, x) => arr.includes(x) ? arr.filter(y => y !== x) : arr.concat([x]);
+    if (k === "main") {
+      if ((v === "餐廳") === (kind === "food")) return;
+      category = v === "餐廳" ? "餐廳" : "景點";
+      if (v === "景點" && !acts.length) acts = ["散步"];
+      if (v === "餐廳") { acts = []; traits = traits.filter(t => L_.ENV.some(e => e.label === t)); }
+    } else if (k === "food") category = "餐廳／" + v;
+    else if (k === "act") {
+      acts = tog(acts, v);
+      if (!acts.length) { toast("至少要有一個行動"); return; }
+    } else if (k === "trait" || k === "env") traits = tog(traits, v);
+    window.Store.patch(it.id, Object.assign({ category, acts, traits, class_src: "" }, foodFields(category)));
+    toast(k === "main" && v === "餐廳" ? "已改成餐廳，請再選業態" : "已儲存分類");
+  }
   // 類型改了，餐飲判定與 GM／Tabelog 分級跟著重算
   function foodFields(category) {
     const it = getItem(state.detail);
@@ -1510,6 +1662,7 @@
   /* 推薦的中心點（2026-12-05 UI 評估 #6）：預設是目前位置；拿不到位置或想先看別的地方時，
      可以改成住宿或清單裡的某個車站（用那個車站附近地點的平均位置） */
   let recCenter = "me";
+  let recEnv = "";   // 推薦的「只看室內／戶外」
   function recCenters() {
     const out = [];
     const base = tripBase();
@@ -1547,7 +1700,9 @@
     if (!opt) return [];
     // 已經列在「附近的目標」的不重複
     const shown = new Set(nearGoals().map(x => x.it.id));
-    let list = nearbyOf(opt.test).filter(x => !shown.has(x.it.id));
+    // 室內／戶外疊在行動上（2026-12-07）
+    const envOk = it => !recEnv || L_.envIds(it).includes(recEnv);
+    let list = nearbyOf(it => opt.test(it) && envOk(it)).filter(x => !shown.has(x.it.id));
     // 社群熱推：附近的先按被提到的次數排（多的在前），同次數再比距離
     if (kind === "hot") list = list.filter(x => x.d <= NEAR_M).sort((a, b) => L_.mentionCount(b.it) - L_.mentionCount(a.it) || a.d - b.d)
       .concat(list.filter(x => x.d > NEAR_M));
@@ -1593,11 +1748,16 @@
       ${goals.length ? `<div class="suggest-list">${goals.map(sgRowHtml).join("")}</div>`
         : `<p class="small">3 km 內沒有還沒完成目標的地點。</p>`}</div>`;
     html += `<div class="panel"><h3>想做什麼？</h3>
-      <div class="chips suggest-chips">${L_.SUGGEST.map(o => `<button class="chip ${state.suggest === o.id ? "on" : ""}" data-suggest="${o.id}">${IC(SUGGEST_KEY[o.id] || "pin")}${o.label}</button>`).join("")}</div>`;
+      <div class="chips suggest-chips">${L_.SUGGEST.map(o => `<button class="chip ${state.suggest === o.id ? "on" : ""}" data-suggest="${o.id}">${IC(SUGGEST_KEY[o.id] || "pin")}${o.label}</button>`).join("")}</div>
+      <div class="chips suggest-env"><span class="d-sub">只看</span>${L_.ENV.map(e => `<button class="chip ${recEnv === e.id ? "on" : ""}" data-recenv="${e.id}">${IC(e.id === "in" ? "store" : "park")}${e.label}</button>`).join("")}</div>`;
     if (state.suggest) {
       const list = suggestions(state.suggest);
-      html += list.length ? (list[0].far ? `<p class="small">3 km 內沒有符合的地點，以下是最近的：</p>` : "") + `<div class="suggest-list">${list.map(sgRowHtml).join("")}</div>`
-        : `<p class="small">附近沒有其他符合的地點（或都公休）。</p>`;
+      // 上面「附近的目標」已經有符合的就不重複列；這時候要說「除了上面的」，不然看起來像附近沒有（2026-12-07 第二次人格測試 C3）
+      const opt = L_.SUGGEST.find(o => o.id === state.suggest);
+      const inGoals = nearGoals().filter(x => opt && opt.test(x.it) && (!recEnv || L_.envIds(x.it).includes(recEnv))).length;
+      const but = inGoals ? `除了上面「附近的目標」裡的 ${inGoals} 個，` : "";
+      html += list.length ? (list[0].far ? `<p class="small">${but}3 km 內沒有${but ? "其他" : ""}符合的地點，以下是最近的：</p>` : "") + `<div class="suggest-list">${list.map(sgRowHtml).join("")}</div>`
+        : `<p class="small">${but || ""}附近沒有其他符合的地點（或都公休）。</p>`;
     }
     html += `</div><p class="small">依直線距離排序（社群熱推先比被提到的次數）；已排除${dayWord()}公休、已封存的地點。「營業中／幾點開」依營業時間粗估。交通時間是粗估，以 Google Maps 為準。</p>`;
     return html;
@@ -1612,6 +1772,8 @@
   $("#recView").addEventListener("click", e => {
     if (e.target.closest("[data-go]")) return;
     if (e.target.closest("[data-relocate]")) { toast("取得位置中…"); recLocate(); return; }
+    const re = e.target.closest("[data-recenv]");
+    if (re) { recEnv = recEnv === re.dataset.recenv ? "" : re.dataset.recenv; renderRec(); return; }
     const sg = e.target.closest("[data-suggest]");
     if (sg) { state.suggest = state.suggest === sg.dataset.suggest ? null : sg.dataset.suggest; renderRec(); return; }
     const row = e.target.closest(".sg-row"); if (row) openDetail(row.dataset.id);
@@ -1789,7 +1951,8 @@
         <div class="field"><label>目的地</label><select name="poi_id"><option value="">（不連結地點）</option>
           ${base ? `<option value="__base" ${s && s.base && !s.poi_id ? "selected" : ""}>🏠 住宿：${esc(base.name)}</option>` : ""}
           ${s && s.dest && s.dest.name ? `<option value="__dest" ${!s.poi_id && !s.base ? "selected" : ""}>📍 ${esc(s.dest.name)}</option>` : ""}
-          ${places.map(it => `<option value="${esc(it.id)}" ${s && s.poi_id === it.id ? "selected" : ""}>${esc(nameOf(it))}</option>`).join("")}</select></div>
+          ${placeGroups(places).map(([label, list]) => `<optgroup label="${esc(label)}">${list.map(it => `<option value="${esc(it.id)}" ${s && s.poi_id === it.id ? "selected" : ""}>${it.must_go ? "★ " : ""}${esc(nameOf(it))}</option>`).join("")}</optgroup>`).join("")}</select>
+          <div class="sched-warn" id="schedWarn" hidden></div></div>
         <div class="field"><label>時間是哪裡的時間</label><select name="tz">
           ${[DEFAULT_TZ, "Asia/Taipei"].map(z => `<option value="${z}" ${((s && s.tz) || DEFAULT_TZ) === z ? "selected" : ""}>${TZ_LABEL[z]}</option>`).join("")}</select></div>
         <div class="field"><label>標題（沒連結地點時必填，例：下飛機）</label><input name="title" value="${esc(s && s.title || "")}"></div>
@@ -1803,7 +1966,30 @@
           <button type="submit" class="btn primary">儲存</button>
         </div>
       </form>`;
+    schedWarn();
   }
+  /* 新增行程的地點選單依地區分組（2026-12-07 第二次人格測試 C7）：「區市 › 車站」一組，依名稱排（同一區市會排在一起），
+     組內必去在前、再依名稱 */
+  function placeGroups(places) {
+    const m = new Map();
+    places.forEach(it => { const mu = L_.regionKeys(it).r.muni, lb = L_.regionLabel(it), k = lb.startsWith(mu) ? lb : mu + " › " + lb; if (!m.has(k)) m.set(k, []); m.get(k).push(it); });
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "ja"))
+      .map(([k, list]) => [k, list.sort((a, b) => (b.must_go ? 1 : 0) - (a.must_go ? 1 : 0) || nameOf(a).localeCompare(nameOf(b), "ja"))]);
+  }
+  // 選好地點和日期就提醒公休，不用等存檔後才在行程上看到
+  function schedWarn() {
+    const f = $("#schedForm"), w = $("#schedWarn");
+    if (!f || !w) return;
+    const it = f.poi_id.value && !f.poi_id.value.startsWith("__") ? getItem(f.poi_id.value) : null;
+    const c = it && f.date.value ? L_.closedOn(it, new Date(f.date.value + "T00:00:00")) : null;
+    const bad = c && (c.level === "closed" || c.level === "gone" || c.level === "maybe");
+    w.hidden = !bad;
+    if (bad) {
+      w.className = "sched-warn " + (c.level === "maybe" ? "b-maybe" : "b-closed");
+      w.innerHTML = `${IC(c.level === "maybe" ? "question" : "closed")}${esc(L_.dateLabel(new Date(f.date.value + "T00:00:00")))}${esc(c.text || "公休")}${it.closed ? `<span class="paren">（公休：${esc(it.closed)}）</span>` : ""}`;
+    }
+  }
+  $("#schedSheet").addEventListener("change", e => { if (e.target.name === "poi_id" || e.target.name === "date") schedWarn(); });
   $("#schedSheet").addEventListener("click", e => {
     if (e.target.closest("[data-close]")) { closeOverlay(); return; }
     if (e.target.closest("[data-del]") && editingSid) {
@@ -1892,7 +2078,7 @@
     const open = state.toolOpen || {};
     $("#toolsView").innerHTML = `
       <div class="tools-head"><h2>${IC("toolbox")}旅遊工具清單</h2><button class="btn" data-t="add">＋ 新增工具</button></div>
-      <p class="small">旅遊會用到的 App、網站、說明和勾選清單，所有旅程共用（${IC("target")}目標清單只列目前旅程）。</p>
+      <p class="small">旅遊會用到的 App、網站、說明和勾選清單，每個旅程都看得到（${IC("target")}目標清單只列目前旅程）。</p>
       ${goalsHtml()}
       ${list.length ? list.map(t => `<details class="panel tool-card" data-tid="${esc(t.id)}" ${open[t.id] ? "open" : ""}>
         <summary>
@@ -2165,19 +2351,21 @@
     const same = x => [x.name, x.name_clean, (x.name || "").replace(/（.*?）|\(.*?\)/g, "")].some(n => n && L_.norm(n) === q);
     const inTrip = tripItems().find(same);
     if (inTrip) {
-      if (confirm(`「${nameOf(inTrip)}」已經在這個旅程的清單裡。\n按「確定」打開它；按「取消」仍然新增一筆。`)) { openDetail(inTrip.id); return; }
+      if (confirm(`「${nameOf(inTrip)}」已經在這個旅程的清單裡。\n按「確定」打開它（又看到別人推薦，可以在「目標」下面按「＋1」）；按「取消」仍然新增一筆。`)) { openDetail(inTrip.id); return; }
     } else {
       const inDb = window.Store.places().find(same);
       if (inDb && confirm(`地點資料庫裡已經有「${nameOf(inDb)}」（以前查證過）。\n按「確定」直接加進這個旅程；按「取消」另外新增一筆。`)) {
         window.Store.addToTrip(inDb.id); toast("已從資料庫加入：" + nameOf(inDb)); return;
       }
     }
+    // 順便寫為什麼想去（2026-12-07 第二次人格測試 C8）：存進「我的備註」，是使用者自己的話
+    const why = window.prompt("為什麼想去？（選填，會存在「我的備註」）", "");
     const it = {
       id: L_.newId(), trip: state.trip, name, name_clean: name, region: "未分類待確認", region_note: null,
       category: "", is_food: false, tags: [], goals: [], must_go: false,
       gm_score: null, gm_note: "", gm_tier: null, tabelog_score: null, tabelog_note: "", tabelog_tier: null,
       hours: "", closed: "", verify: "🔴未驗證（新增，尚未查證）", status: "候選（剛新增）", confidence: "",
-      address: "", notes: "", cautions: "", user_notes: "", source: "使用者手動新增", coord: null, archived: false
+      address: "", notes: "", cautions: "", user_notes: (why || "").trim(), source: "使用者手動新增", coord: null, archived: false
     };
     it.maps_url = L_.mapsUrl(it);
     window.Store.add(it);

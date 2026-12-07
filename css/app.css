@@ -687,7 +687,7 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 .hl-list { list-style: none; margin: 0; padding: 0; }
 .hl-list li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
 .hl-list li + li { margin-top: 2px; }
-.hl-n { flex: 0 0 22px; height: 22px; margin-top: 2px; border-radius: 50%; border: var(--e-thin); background: var(--e-yellow); color: var(--e-on); font-size: 12px; font-weight: 800; line-height: 18px; text-align: center; }
+.hl-n { flex: 0 0 22px; height: 22px; margin-top: 2px; border-radius: 50%; border: var(--e-thin); background: var(--e-yellow); color: var(--e-on); font-size: 13px; font-weight: 800; line-height: 18px; text-align: center; }
 .hl-plain::before { content: ""; flex: 0 0 22px; }
 .hl-src { margin-top: 6px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .note-box { font-size: 14.5px; line-height: 1.65; }
@@ -772,10 +772,43 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 .d-go { flex: 1.6 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 48px; border-radius: 14px; font-weight: 800; text-decoration: none;
   background: var(--teal); color: #fff; }
 .d-bb { flex: 1 1 0; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 48px; border: 1px solid var(--line); border-radius: 14px;
-  background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 700; }
+  background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 700; }
 .d-bb .ic { margin: 0; width: 20px; height: 20px; }
 .d-bb.must-on { background: var(--pink-soft); border-color: var(--pink); color: var(--pink); }
 [data-style="ehon"] .d-bar { border-top: var(--e-thin); }
 [data-style="ehon"] .d-go { background: var(--e-water); color: var(--e-on); border: var(--e-thin); }
 [data-style="ehon"] .d-bb { background: var(--card); border: var(--e-thin); }
 [data-style="ehon"] .d-bb.must-on { background: var(--e-coral); color: var(--e-on); }
+
+/* ---------- 2026-12-07 第二次人格測試修正 ---------- */
+/* 鍵盤：第一個 Tab 是「跳到搜尋」，平常藏起來，按 Tab 才出現 */
+.skip-link { position: absolute; left: 8px; top: -60px; z-index: 3000; background: var(--teal); color: #fff; padding: 8px 14px; border-radius: 10px; font-weight: 800; text-decoration: none; }
+.skip-link:focus { top: 8px; }
+/* 地圖：有篩選時上方一條說明＋清除；圖例往下移 */
+.map-filter { position: absolute; left: 10px; right: 64px; top: 10px; z-index: 470; display: flex; align-items: stretch; gap: 0; background: var(--card); border: 1px solid var(--accent); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.map-filter[hidden] { display: none; }
+.mf-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--ink); font-size: 13px; font-weight: 700; padding: 6px 10px; text-align: left; }
+.mf-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mf-clear { flex: 0 0 auto; border: 0; border-left: 1px solid var(--line); background: var(--accent); color: #fff; font-size: 13px; font-weight: 800; padding: 6px 12px; min-height: 40px; }
+.has-mf .map-legend { top: 60px; }
+[data-style="ehon"] .map-filter { border: var(--e-thin); box-shadow: none; }
+[data-style="ehon"] .mf-clear { background: var(--e-coral); color: var(--e-on); }
+/* 詳情：社群熱推 ＋1 */
+.d-hot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hot-plus { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 4px 12px; min-height: 34px; font-size: 13px; font-weight: 800; }
+[data-style="ehon"] .hot-plus { border: var(--e-thin); background: var(--card); }
+/* 新增行程：選到公休的店馬上提醒 */
+.sched-warn { margin-top: 6px; padding: 6px 10px; border-radius: 10px; font-size: 13.5px; font-weight: 700; }
+.sched-warn[hidden] { display: none; }
+.sched-warn .paren { font-weight: 500; }
+/* ---------- 2026-12-07 分類改版：大類景點／餐廳、行動、性質 ---------- */
+.d-class { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: -2px 0 10px; }
+.cls-chip { font-size: 12.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--teal-soft); color: var(--teal); }
+.cls-chip.env { background: var(--soft); color: var(--muted); }
+.cls-edit { margin-bottom: 10px; }
+.cls-edit label .paren { font-weight: 500; }
+.cls-row { margin-top: 8px; }
+.cls-row .d-sub { display: block; margin-bottom: 4px; }
+.cls-edit .chip { min-height: 32px; padding: 3px 11px; font-size: 13px; }
+.suggest-env { margin-top: 8px; align-items: center; }
+.suggest-env .d-sub { margin-right: 2px; }
