@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.07a";
+  const APP_VERSION = "2026.12.07b";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -68,7 +68,9 @@
   // 卡片左邊的圖示：依大類換底色的小圓（風景綠、購物黃、餐廳珊瑚；抹茶另外用綠）
   function cardIcon(it) {
     const g = L_.isMatcha(it) ? "matcha" : L_.isGinkgo(it) ? "ginkgo" : L_.groupOf(it) || "none";
-    return `<div class="card-icon ci-${g}">${iconHtml(it)}</div>`;
+    // 必去：星星放在圖示右上角（2026-12-07 排版調整；原本放在店名前面，長店名換行時星星會單獨佔一行）
+    const must = it.must_go ? `<span class="ci-must" role="img" aria-label="必去" title="必去">${IC("star")}</span>` : "";
+    return `<div class="card-icon ci-${g}">${iconHtml(it)}${must}</div>`;
   }
   function getItem(id) { return window.Store.items().find(x => x.id === id); }
   function tripItems() { return window.Store.items(); }   // Store 只給目前旅程的清單
@@ -335,7 +337,7 @@
     return `<div class="card ${c && c.dim ? "dim" : ""}" data-id="${esc(it.id)}">
       ${cardIcon(it)}
       <div class="card-main">
-        <div class="card-name">${it.must_go ? '<span class="star">★</span>' : ""}${esc(nameOf(it))}</div>
+        <div class="card-name">${esc(nameOf(it))}</div>
         <div class="card-sub">${subs.join("")}</div>
         ${goals.length ? `<div class="card-goals">${IC("target")}${goals.map(g => esc(g.name)).join("、")}</div>` : ""}
       </div>
@@ -794,6 +796,19 @@
   function openFilter() { showOverlay("filter"); renderFilters(); $("#filterSheet").scrollTop = 0; }
 
   /* ---------------- 詳情 ---------------- */
+  /* 特色（highlights）：一行一點，開頭 1️⃣ 2️⃣ …，最後一行是來源（2026-11-22 格式）。
+     排成條列：編號固定在左邊、換行時文字對齊（不會跑到編號底下）；來源那行調淡（2026-12-07 排版調整） */
+  function highlightsHtml(text) {
+    const lines = String(text || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    let items = "", rest = "";
+    for (const line of lines) {
+      const m = line.match(/^(?:(\d{1,2})️?⃣|(\u{1F51F})|(\d{1,2})[.、)）])\s*/u);
+      if (m) items += `<li><span class="hl-n">${m[1] || (m[2] ? "10" : m[3])}</span><span>${esc(line.slice(m[0].length))}</span></li>`;
+      else if (/^[（(]?(?:來源|出處|source)/i.test(line)) rest += `<div class="hl-src">${esc(line)}</div>`;
+      else items += `<li class="hl-plain"><span>${esc(line)}</span></li>`;
+    }
+    return (items ? `<ol class="hl-list">${items}</ol>` : "") + rest;
+  }
   function openDetail(id) {
     if (!getItem(id)) return;
     showOverlay("detail");
@@ -818,9 +833,9 @@
     const rep = L_.repeatScore(it);
     const scoreLine = [
       it.is_food
-        ? `餐飲分數 <b style="font-size:20px">${food ?? "—"}</b>${gm || tb ? `（${[gm, tb].filter(Boolean).join(" ＋ ")}）` : "（沒有評分）"}`
+        ? `餐飲分數 <b style="font-size:20px">${food ?? "—"}</b><span class="paren">${gm || tb ? `（${[gm, tb].filter(Boolean).join(" ＋ ")}）` : "（沒有評分）"}</span>`
         : "",
-      rep != null ? `重複分數 <b style="font-size:20px">${rep}</b>（社群熱推：總共提到 ${rep + 1} 次，每重複一次 1 分）` : ""
+      rep != null ? `重複分數 <b style="font-size:20px">${rep}</b><span class="paren">（社群熱推：總共提到 ${rep + 1} 次，每重複一次 1 分）</span>` : ""
     ].filter(Boolean).join("<br>");
     // 目標：只是清單，不計分（2026-11-22）
     const goals = L_.goalList(it);
@@ -835,7 +850,11 @@
       c ? `<span class="badge ${c.cls}">${esc(c.text)}</span>` : "",
       { ok: "✅ 已驗證", partial: "🟡 部分驗證", warn: "🔴 未驗證／有疑慮", none: "" }[L_.verifyLevel(it.verify)]
     ].filter(Boolean).join(" ");
-    const kv = (k, v, cls) => v ? `<div class="k">${k}</div><div${cls ? ` class="${cls}"` : ""}>${esc(v)}</div>` : "";
+    /* 資訊欄（2026-12-07 排版調整）：標題在上、內容在下，內容用整個寬度，不再擠在窄欄裡一直換行。
+       html 是已經處理好的字串 */
+    const kv = (k, html, cls) => html ? `<div class="k">${k}</div><div class="v${cls ? " " + cls : ""}">${html}</div>` : "";
+    // 營業時間、公休：括號裡多半是來源和補充說明，顏色調淡，先看到時間本身
+    const muteParens = v => esc(v).replace(/（[^（）]*）|\([^()]*\)/g, m => `<span class="paren">${m}</span>`);
     // 圖片：網址型直接從來源網站讀取（不複製檔案）；storage 型是使用者提供、放在 Supabase 私人空間的圖，
     // 登入後才取得臨時網址。讀不到就整張隱藏
     const photos = (Array.isArray(it.photos) ? it.photos : []).filter(p => p && (p.url || p.storage));
@@ -866,7 +885,8 @@
         <button class="icon-btn" data-close aria-label="關閉">✕</button>
       </div>
       ${photoHtml}
-      <div class="status-line">${badges}</div>
+      ${badges ? `<div class="status-line">${badges}</div>` : ""}
+      ${it.region || it.category ? `<div class="d-meta">${[esc((it.region || "").split("／").join(" › ")), esc(it.category || "")].filter(Boolean).join("<span class=\"sep\">·</span>")}</div>` : ""}
       <div class="d-actions">
         <a class="btn primary" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener">${IC("nav")}導航</a>
         <button class="btn ${it.must_go ? "must-on" : ""}" data-act="must">${it.must_go ? "★ 必去" : "☆ 必去"}</button>
@@ -885,7 +905,7 @@
       </div>` : ""}
       <div class="d-block">
         <div class="kv">
-          ${kv("地區", (it.region || "").split("／").join(" › "))}${kv("類型", it.category)}${kv("營業時間", it.hours)}${kv("公休", it.closed)}${kv("地址", it.address)}${kv("特色", it.highlights, "kv-lines")}
+          ${it.hours ? kv("營業時間", muteParens(it.hours)) : ""}${it.closed ? kv("公休", muteParens(it.closed)) : ""}${it.address ? kv("地址", esc(it.address)) : ""}${it.highlights ? kv("特色", highlightsHtml(it.highlights)) : ""}
         </div>
         ${it.cautions ? `<div class="note-box caution"><b>⚠️ 注意事項</b>${esc(it.cautions)}</div>` : ""}
         ${it.user_notes ? `<div class="note-box mine"><b>📝 我的備註</b>${esc(it.user_notes)}</div>` : ""}
@@ -1471,8 +1491,8 @@
     const nw = s => `<span class="nowrap">${s}</span>`;
     return `<div class="sg-row" data-id="${esc(it.id)}">
       ${cardIcon(it)}
-      <div class="card-main"><div class="card-name">${it.must_go ? '<span class="star">★</span>' : ""}${esc(nameOf(it))}</div>
-        <div class="card-sub">${[osBadge, esc(L_.subOf(it) || ""), nw(`${IC("pin")}${L_.fmtDistance(d)}`), nw(`約 ${L_.travelMinutes(recOrigin(), it.coord)} 分`), food != null ? nw(`餐飲 ${Math.round(food * 10) / 10}`) : "", hot >= 2 ? nw(`${IC("hot")}${hot} 次提到`) : "", cautionBadges(it, 2)].filter(Boolean).join(" · ")}</div>
+      <div class="card-main"><div class="card-name">${esc(nameOf(it))}</div>
+        <div class="card-sub">${osBadge}${cautionBadges(it, 2)}<span class="rg">${[esc(L_.subOf(it) || ""), nw(`${IC("pin")}${L_.fmtDistance(d)}`), nw(`約 ${L_.travelMinutes(recOrigin(), it.coord)} 分`), food != null ? nw(`餐飲 ${Math.round(food * 10) / 10}`) : "", hot >= 2 ? nw(`${IC("hot")}${hot} 次提到`) : ""].filter(Boolean).join(" · ")}</span></div>
         ${goals.length ? `<div class="card-goals">${IC("target")}${goals.map(goalLabel).join("、")}</div>` : ""}</div>
       <a class="go-btn" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener" title="導航" aria-label="導航到 ${esc(nameOf(it))}" data-go>${IC("nav")}</a>
     </div>`;
@@ -1614,7 +1634,7 @@
           ${daySorted(date).filter(s => s.pin).map(s => `<div class="sched-row sched-pin" data-sid="${esc(s.id)}">
               <div class="sched-time">📌</div>
               <div class="card-main"><div class="card-name">${esc(s.title || s.url || "（置頂）")}</div>
-                ${s.note ? `<div class="card-sub">${placeLinks(linkify(s.note))}</div>` : ""}${schedToolHtml(s)}</div>
+                ${s.note ? `<div class="sched-note">${placeLinks(linkify(s.note))}</div>` : ""}${schedToolHtml(s)}</div>
               <button class="sched-edit" aria-label="編輯這一項">✏️</button>
               ${s.url ? `<a class="go-btn" href="${esc(s.url)}" target="_blank" rel="noopener" title="打開連結" data-go>↗</a>` : ""}
             </div>`).join("")}
@@ -1622,15 +1642,19 @@
             const p = schedPlace(s), go = schedNavTarget(s);
             const where = p ? L_.regionLabel(p) : go ? (go === tripBase() ? "🏠 " : "📍 ") + go.name : "";
             const tzNote = s.tz && s.tz !== DEFAULT_TZ ? TZ_LABEL[s.tz] || s.tz : "";
-            const sub = [esc(where), esc(tzNote), placeLinks(esc(s.note || ""))].filter(Boolean).join(" · ");
+            // 排版（2026-12-07）：名稱 → 標記＋地區 → 備註自成一段（不再和地區擠在同一行用「·」接起來）
+            const meta = [esc(where), esc(tzNote)].filter(Boolean).join(" · ");
             // 連到清單地點時，那天公休就提醒（2026-12-03 測試 C4）
             const cl = p ? L_.closedOn(p, new Date(date + "T00:00:00")) : null;
             const clBadge = cl && ["closed", "maybe", "gone"].includes(cl.level)
-              ? `<span class="badge ${cl.level === "maybe" ? "b-maybe" : "b-closed"}">${cl.level === "gone" ? "⚠️ " + esc(cl.text) : "這天" + esc(cl.text)}</span> ` : "";
+              ? `<span class="badge ${cl.level === "maybe" ? "b-maybe" : "b-closed"}">${IC("closed")}${cl.level === "gone" ? esc(cl.text) : "這天" + esc(cl.text)}</span>` : "";
+            const mustTag = p && p.must_go ? `<span class="badge b-must">${IC("star")}必去</span>` : "";
+            const sub = mustTag + clBadge + (p ? cautionBadges(p, 2) : "") + (meta ? `<span class="rg">${meta}</span>` : "");
             return `<div class="sched-row" data-sid="${esc(s.id)}">
               <div class="sched-time">${s.start ? esc(s.start) + (s.end ? `<small>–${esc(s.end)}</small>` : "") : "<small>時間未定</small>"}</div>
-              <div class="card-main"><div class="card-name">${p && p.must_go ? '<span class="star">★</span><span class="must-tag">必去</span>' : ""}${p ? placeLinkHtml(p.id, esc(schedName(s))) : placeLinks(esc(schedName(s)))}</div>
-                ${sub || clBadge ? `<div class="card-sub">${clBadge}${sub}${p ? cautionBadges(p, 2) : ""}</div>` : ""}
+              <div class="card-main"><div class="card-name">${p ? placeLinkHtml(p.id, esc(schedName(s))) : placeLinks(esc(schedName(s)))}</div>
+                ${sub ? `<div class="card-sub">${sub}</div>` : ""}
+                ${s.note ? `<div class="sched-note">${placeLinks(esc(s.note))}</div>` : ""}
                 ${s.url ? `<a class="sched-link" href="${esc(s.url)}" target="_blank" rel="noopener" data-go>🔗 打開連結</a>` : ""}${schedToolHtml(s)}</div>
               <button class="sched-edit" aria-label="編輯這一項">✏️</button>
               ${go ? `<a class="go-btn" href="${esc(L_.navUrl(go))}" target="_blank" rel="noopener" title="導航" data-go>${IC("nav")}</a>` : ""}

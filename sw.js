@@ -13,7 +13,7 @@ const SHELL = [
   "./", "index.html", "manifest.webmanifest",
   "css/app.css", "js/config.js", "js/icons.js", "js/logic.js", "js/store.js", "js/app.js",
   "img/hero_setouchi_spring.jpg", "img/empty_travel.jpg",
-  "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
+  "icons/icon-192.png", "icons/apple-touch-icon.png"
 ];
 // 地點圖片清單（線上版也有）；抓不到也不影響 App 啟動
 const OPTIONAL = ["data/photos.js", "img/hero_setouchi_spring_night.jpg"];
