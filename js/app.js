@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.07c";
+  const APP_VERSION = "2026.12.07d";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -1214,12 +1214,14 @@
     const b = tripBase();
     if (!b) return "";
     const times = [b.checkin ? "入住 " + b.checkin : "", b.checkout ? "退房 " + b.checkout : ""].filter(Boolean).join("／");
-    const dist = state.me && Array.isArray(b.coord) ? `${IC("pin")}${L_.fmtDistance(L_.distanceM(state.me, b.coord))} · 約 ${L_.travelMinutes(state.me, b.coord)} 分` : "";
+    // 超過 30 km（例如人還在台灣）只顯示距離，不顯示估計分鐘
+    const bd = state.me && Array.isArray(b.coord) ? L_.distanceM(state.me, b.coord) : null;
+    const dist = bd == null ? "" : `${IC("pin")}${L_.fmtDistance(bd)}${bd < 30000 ? ` · 約 ${L_.travelMinutes(state.me, b.coord)} 分` : ""}`;
     return `<div class="panel base-card">
       <div class="base-icon">${IC("home")}</div>
       <div class="card-main"><div class="base-label">住宿據點</div>
         <div class="card-name">${esc(b.name)}</div>
-        ${[b.address, times, dist].filter(Boolean).map(x => `<div class="card-sub">${esc(x)}</div>`).join("")}
+        ${[esc(b.address || ""), esc(times), dist].filter(Boolean).map(x => `<div class="card-sub">${x}</div>`).join("")}
         ${b.maps_url ? `<a class="maps-link" href="${esc(b.maps_url)}" target="_blank" rel="noopener">${IC("external")}在 Google Maps 查看詳細資料</a>` : ""}</div>
       <a class="go-btn" href="${esc(L_.navUrl(b))}" target="_blank" rel="noopener" title="導航回住宿" data-go>${IC("nav")}</a>
     </div>`;
