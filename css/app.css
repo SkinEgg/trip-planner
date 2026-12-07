@@ -823,3 +823,4 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 .sv-lines li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 5px; height: 5px; border-radius: 50%; background: var(--teal); }
 .sv-lines .paren { color: var(--muted); font-size: 13.5px; }
 .d-links .sched-tool { display: block; margin-top: 6px; }
+.sched-row:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 10px; }

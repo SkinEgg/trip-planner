@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.07i";
+  const APP_VERSION = "2026.12.07j";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -1866,7 +1866,7 @@
       ${days.length ? days.map(date => `
         <div class="day ${date === today ? "today" : ""}${pop ? " pop" : ""}">
           <div class="day-head">${dayLabel(date)}${date === today ? '<span class="badge b-must">今天</span>' : ""}</div>
-          ${daySorted(date).filter(s => s.pin).map(s => `<div class="sched-row sched-pin" data-sid="${esc(s.id)}">
+          ${daySorted(date).filter(s => s.pin).map(s => `<div class="sched-row sched-pin" data-sid="${esc(s.id)}" tabindex="0" role="button">
               <div class="sched-time">${IC("pin-top")}</div>
               <div class="card-main"><div class="card-name">${esc(s.title || s.url || "（置頂）")}</div>
                 ${schedSumHtml(s)}</div>
@@ -1884,7 +1884,7 @@
               ? `<span class="badge ${cl.level === "maybe" ? "b-maybe" : "b-closed"}">${IC("closed")}${cl.level === "gone" ? esc(cl.text) : "這天" + esc(cl.text)}</span>` : "";
             const mustTag = p && p.must_go ? `<span class="badge b-must">${IC("star")}必去</span>` : "";
             const sub = mustTag + clBadge + (p ? cautionBadges(p, 2) : "") + (meta ? `<span class="rg">${meta}</span>` : "");
-            return `<div class="sched-row" data-sid="${esc(s.id)}">
+            return `<div class="sched-row" data-sid="${esc(s.id)}" tabindex="0" role="button">
               <div class="sched-time">${s.start ? esc(s.start) + (s.end ? `<small>–${esc(s.end)}</small>` : "") : "<small>時間未定</small>"}</div>
               <div class="card-main"><div class="card-name">${esc(schedName(s))}</div>
                 ${sub ? `<div class="card-sub">${sub}</div>` : ""}
@@ -1897,6 +1897,10 @@
     const onTab = schedDay && $("#scheduleView .day-tabs .chip.on");
     if (onTab) { const bar = onTab.parentElement; bar.scrollLeft = onTab.offsetLeft - (bar.clientWidth - onTab.offsetWidth) / 2; }
   }
+  // 鍵盤：行程列可以 Tab 到，按 Enter／空白鍵打開詳情（列上的鉛筆拿掉後，鍵盤要有別的路）
+  $("#scheduleView").addEventListener("keydown", e => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches(".sched-row[data-sid]")) { e.preventDefault(); openSchedView(e.target.dataset.sid); }
+  });
   $("#scheduleView").addEventListener("click", async e => {
     if (e.target.closest("[data-go]")) return;
     const dt = e.target.closest("[data-day]");
@@ -1983,7 +1987,7 @@
       ${where ? `<div class="d-meta">${esc(where)}</div>` : ""}
       ${lines.length ? `<div class="d-block">
         <div class="d-label">${IC("note")}備註</div>
-        <ul class="sv-lines">${lines.map(l => `<li>${placeLinks(richText(l, { lead: true, times: true }))}</li>`).join("")}</ul>
+        <ul class="sv-lines">${lines.map(l => `<li>${placeLinks(/https?:\/\//.test(l) ? linkify(l) : richText(l, { lead: true, times: true }))}</li>`).join("")}</ul>
       </div>` : ""}
       ${p ? `<div class="d-block d-hours">
         <div class="d-label">${IC("clock")}營業${dayBadge}</div>
