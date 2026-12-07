@@ -226,7 +226,6 @@ a { color: var(--teal); }
 .d-label { font-size: 12.5px; font-weight: 800; color: var(--muted); margin-bottom: 6px; }
 .kv { display: grid; grid-template-columns: 76px 1fr; gap: 6px 10px; font-size: 14px; }
 .kv .k { color: var(--muted); font-size: 13px; }
-.kv .kv-lines { white-space: pre-line; }  /* 特色：一行一點（1️⃣ 2️⃣ …） */
 .status-line { margin-bottom: 8px; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .tag { background: var(--soft); color: var(--muted); font-size: 12.5px; padding: 2px 9px; border-radius: 999px; }
@@ -682,3 +681,36 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 /* 空白狀態：小插圖＋引導文字 */
 .empty-art { display: block; width: 136px; height: auto; margin: 0 auto 12px; border-radius: 18px; border: var(--e-thin); }
 .empty p { max-width: 290px; margin: 0 auto 12px; line-height: 1.6; text-wrap: balance; }
+
+/* ---------- 2026-12-07 排版調整：更好閱讀 ---------- */
+/* 詳情頁：地區、類型放在標題下一行；資訊欄改成「標題在上、內容在下」，內容用整個寬度 */
+.d-meta { font-size: 13.5px; color: var(--muted); margin: -2px 0 12px; line-height: 1.5; }
+.d-meta .sep { margin: 0 6px; }
+.kv { grid-template-columns: 1fr; gap: 0; font-size: 15px; }
+.kv .k { font-size: 12.5px; font-weight: 800; color: var(--muted); margin: 14px 0 3px; }
+.kv .k:first-child { margin-top: 0; }
+.kv .v { line-height: 1.65; overflow-wrap: anywhere; }
+.kv .paren { color: var(--muted); }
+/* 特色：編號固定在左邊，換行時文字對齊；來源調淡 */
+.hl-list { list-style: none; margin: 0; padding: 0; }
+.hl-list li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
+.hl-list li + li { margin-top: 2px; }
+.hl-n { flex: 0 0 22px; height: 22px; margin-top: 2px; border-radius: 50%; border: var(--e-thin); background: var(--e-yellow); color: var(--e-on); font-size: 12px; font-weight: 800; line-height: 18px; text-align: center; }
+.hl-plain::before { content: ""; flex: 0 0 22px; }
+.hl-src { margin-top: 6px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.note-box { font-size: 14.5px; line-height: 1.65; }
+.note-box b { margin-bottom: 4px; }
+
+/* 行程：備註自成一段，地點連結不會把句子切斷 */
+.sched-note { margin-top: 4px; font-size: 14px; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
+.sched-row .card-sub { margin-top: 4px; }
+
+/* 卡片：標記和地區之間的間距；地區、距離這類次要資訊稍微小一點 */
+.card-sub { gap: 5px 8px; line-height: 1.45; }
+.card-sub .rg { font-size: 12.5px; }
+.d-block .paren { color: var(--muted); font-size: 13.5px; }
+/* 必去：圖示右上角的小星星 */
+.card-icon { position: relative; }
+.ci-must { position: absolute; top: -7px; right: -8px; width: 20px; height: 20px; border-radius: 50%; background: var(--e-coral); border: var(--e-thin); color: var(--e-on); display: flex; align-items: center; justify-content: center; }
+.ci-must .ic { width: 12px; height: 12px; fill: currentColor; }
+.badge.b-must .ic { fill: currentColor; }
