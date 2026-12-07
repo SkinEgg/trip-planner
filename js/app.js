@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.07d";
+  const APP_VERSION = "2026.12.07e";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -460,7 +460,7 @@
   });
 
   /* ---------------- 地圖 ---------------- */
-  let map = null, markerLayer = null, meLayer = null, refMarker = null, refPopup = null, fitted = false, centeredTrip = null;
+  let map = null, markerLayer = null, meLayer = null, fitted = false, centeredTrip = null, oneFingerZooming = false;
   function ensureMap() {
     if (map) return;
     const t = tripCfg();
@@ -472,9 +472,11 @@
     }).addTo(map);
     markerLayer = L.layerGroup().addTo(map);
     meLayer = L.layerGroup().addTo(map);
-    map.on("click", e => { if (state.sel) clearSel(); else placeRefPin(e.latlng); });
-    // 縮放後重新合併重疊的標記
-    map.on("zoomend", () => { if (state.tab === "map") renderMap(); });
+    // 點空白處取消選取；點兩下放大一級（Leaflet 內建）
+    map.on("click", () => { if (state.sel) clearSel(); });
+    oneFingerZoom(map);
+    // 縮放後重新合併重疊的標記（單指拖曳縮放中先不重畫，放開後再畫）
+    map.on("zoomend", () => { if (state.tab === "map" && !oneFingerZooming) renderMap(); });
     // 圖例（2026-12-05 UI 評估 #13）
     const lg = document.createElement("div");
     lg.className = "map-legend";
@@ -590,24 +592,56 @@
     if (e.target.closest("[data-act='detail']") || e.target.closest(".card")) openDetail(state.sel);
   });
 
-  /* 臨時參考點：只在這次開啟期間存在，不存進資料 */
-  function placeRefPin(latlng) {
-    const icon = L.divIcon({ html: '<div class="ref-pin"></div>', className: "", iconSize: [26, 26], iconAnchor: [13, 30] });
-    if (refMarker) refMarker.setLatLng(latlng);
-    else { refMarker = L.marker(latlng, { icon, zIndexOffset: 900, keyboard: false }).addTo(meLayer); refMarker.on("click", removeRefPin); }
-    const lat = latlng.lat.toFixed(5), lng = latlng.lng.toFixed(5);
-    const box = document.createElement("div");
-    box.className = "ref-popup";
-    box.innerHTML = `<b>${IC("pin")}臨時參考點</b><div style="color:#777;font-size:12px">再點一次藍點可取消；不會存進資料</div>
-      <div class="row"><a href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}" target="_blank" rel="noopener">Google Maps</a><button type="button">移除</button></div>`;
-    box.querySelector("button").addEventListener("click", ev => { ev.stopPropagation(); removeRefPin(); });
-    if (refPopup) map.closePopup(refPopup);
-    refPopup = L.popup({ offset: [0, -28] }).setLatLng(latlng).setContent(box);
-    map.openPopup(refPopup);
-  }
-  function removeRefPin() {
-    if (refPopup) { map.closePopup(refPopup); refPopup = null; }
-    if (refMarker) { meLayer.removeLayer(refMarker); refMarker = null; }
+  /* 單指縮放（像 Google Maps）：點兩下，第二下按住不放上下拖。往下拖放大、往上拖縮小。
+     只點兩下不拖，交給 Leaflet 內建的「點兩下放大一級」。 */
+  function oneFingerZoom(m) {
+    const el = m.getContainer();
+    let lastTap = 0, lastX = 0, lastY = 0, g = null;
+    el.addEventListener("touchstart", e => {
+      if (e.touches.length !== 1) { if (g) finish(); return; }
+      const t = e.touches[0], now = Date.now();
+      if (now - lastTap < 300 && Math.hypot(t.clientX - lastX, t.clientY - lastY) < 40) {
+        const r = el.getBoundingClientRect();
+        const pt = L.point(t.clientX - r.left, t.clientY - r.top);
+        g = { y: t.clientY, zoom: m.getZoom(), pt, ll: m.containerPointToLatLng(pt), moved: false };
+        m.dragging.disable();   // 第二下按住時地圖不跟著移動
+        lastTap = 0;
+      } else { lastTap = now; lastX = t.clientX; lastY = t.clientY; }
+    }, { passive: true, capture: true });   // capture：比 Leaflet 的拖曳先處理
+    el.addEventListener("touchmove", e => {
+      if (!g || e.touches.length !== 1) return;
+      const dy = e.touches[0].clientY - g.y;
+      if (!g.moved) {
+        if (Math.abs(dy) < 8) return;
+        g.moved = true; oneFingerZooming = true;
+        m.doubleClickZoom.disable();
+        m.options.zoomSnap = 0;   // 拖曳中連續縮放
+      }
+      e.preventDefault(); e.stopPropagation();
+      const z = Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), g.zoom + dy / 120));
+      // 手指按住的那一點固定不動。用 Leaflet 兩指縮放同樣的方式更新（_move + pinch），
+      // 縮放中不會刪掉手指底下的圖磚，否則之後的觸控事件會收不到
+      const half = m.getSize().divideBy(2);
+      g.center = m.unproject(m.project(g.ll, z).subtract(g.pt.subtract(half)), z);
+      g.z = z;
+      if (!g.raf) g.raf = L.Util.requestAnimFrame(() => { if (g) { g.raf = 0; m._move(g.center, g.z, { pinch: true, round: false }); } });
+    }, { passive: false, capture: true });
+    function finish() {
+      if (!g) return;
+      const done = g;
+      g = null;
+      m.dragging.enable();
+      if (!done.moved) return;
+      if (done.raf) L.Util.cancelAnimFrame(done.raf);
+      if (done.center) m._resetView(done.center, done.z);   // 結束：停在放開時的縮放程度
+      m.options.zoomSnap = 1;
+      oneFingerZooming = false;
+      if (state.tab === "map") renderMap();
+      // 放開後瀏覽器可能再送一次「點兩下」，稍等再恢復，避免又多放大一級
+      setTimeout(() => m.doubleClickZoom.enable(), 350);
+    }
+    el.addEventListener("touchend", e => { if (!e.touches.length) finish(); }, { passive: true });
+    el.addEventListener("touchcancel", finish, { passive: true });
   }
 
   /* 我的位置：按一次取得一次，不持續追蹤。地圖的 ◎、清單選「距離」排序、清單的「更新位置」都用這個 */
