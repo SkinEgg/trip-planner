@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+<!-- 東京・秋：銀杏＋流水，低彩度（依 ChatGPT 2026-12-08 規格，Claude 畫；所有元素都不碰邊界） -->
+<defs><g id="g"><path d="M0,5 L-9,-5 Q-5,-10 -1,-9 L0,-6 L1,-9 Q5,-10 9,-5 Z"/><path d="M0,4 V11" fill="none" stroke="#D8C276" stroke-width="1.8" stroke-linecap="round"/></g></defs>
+<g fill="none" stroke="#AFC2B8" stroke-width="2.4" stroke-linecap="round">
+<path d="M20,70 C60,58 96,82 136,70 S206,58 236,70"/>
+<path d="M96,196 C132,184 168,208 204,196 S270,184 300,196"/>
+<path d="M24,284 C48,276 72,292 96,284"/>
+</g>
+<g fill="#D8C276">
+<use href="#g" transform="translate(268,44) rotate(20)"/>
+<use href="#g" transform="translate(70,132) rotate(-25)"/>
+<use href="#g" transform="translate(226,142) rotate(160) scale(.8)"/>
+<use href="#g" transform="translate(40,226) rotate(70) scale(.85)"/>
+<use href="#g" transform="translate(186,272) rotate(-60)"/>
+</g>
+</svg>

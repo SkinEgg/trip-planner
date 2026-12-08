@@ -834,3 +834,20 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 .d-expect .seg button.on { background: var(--teal); color: #fff; }
 [data-style="ehon"] .d-expect .seg { border: var(--e-thin); }
 [data-style="ehon"] .d-expect .seg button.on { background: var(--e-water); color: var(--ink); }
+
+/* ---------- 背景花紋＋旅程季節色（2026-12-08，Claude＋ChatGPT 背景諮詢） ----------
+   html 的 data-scene 依旅程換（js tripScene）：setouchi 櫻粉、tokyo 銀杏黃、default 維持山吹黃。
+   花紋是 img/bg/ 的 SVG 平鋪圖（元素不碰邊界，保證無縫），鋪在分頁內容後面；卡片維持素色。
+   濃淡只改 --bg-op（淺色、深色各一個數字）；地圖分頁不鋪。季節色只用在下方分頁的目前按鈕、清單分組標題的小色條。 */
+:root[data-scene="setouchi"] { --season-l: #F3D9D8; --season-d: #C99FA1; --bg-tile: url("../img/bg/setouchi.svg"); }
+:root[data-scene="tokyo"] { --season-l: #F0DDA5; --season-d: #C6AD63; --bg-tile: url("../img/bg/tokyo.svg"); }
+:root[data-scene="default"] { --bg-tile: url("../img/bg/default.svg"); }
+:root[data-style="ehon"] { --season: var(--season-l, var(--e-yellow)); --bg-op: .7; }
+@media (prefers-color-scheme: dark) {
+  :root[data-style="ehon"]:not([data-theme="light"]) { --season: var(--season-d, var(--e-yellow)); --bg-op: .3; }
+}
+:root[data-style="ehon"][data-theme="dark"] { --season: var(--season-d, var(--e-yellow)); --bg-op: .3; }
+[data-style="ehon"] .views::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--bg-tile, none) 0 0 / 300px 300px repeat; opacity: var(--bg-op); }
+:root[data-tab="map"] .views::before { display: none; }
+[data-style="ehon"] .bottom-nav button.active span { background: var(--season); color: var(--e-on); }
+[data-style="ehon"] .lg-muni > summary .lg-name::before { content: ""; display: inline-block; width: 6px; height: 18px; margin-right: 8px; vertical-align: -.25em; border-radius: 3px; background: var(--season); box-shadow: inset 0 0 0 1.5px var(--e-stroke); }
