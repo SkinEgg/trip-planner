@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+<!-- 瀬戸内・春：海流＋小島＋櫻花瓣（依 ChatGPT 2026-12-08 設計，Claude 重畫成無縫平鋪；所有元素都不碰邊界） -->
+<defs><path id="p" d="M0,5 C-4,2.5 -5,-2.5 -1.6,-5 L0,-3.4 L1.6,-5 C5,-2.5 4,2.5 0,5 Z"/></defs>
+<g fill="none" stroke="#A8D3E6" stroke-width="2.4" stroke-linecap="round">
+<path d="M16,54 C52,43 88,43 124,54 S196,65 232,54"/>
+<path d="M248,104 C264,98 282,98 298,104"/>
+<path d="M44,170 C78,160 112,160 146,170 S214,180 248,170"/>
+<path d="M112,266 C146,256 180,256 214,266 S282,276 304,266"/>
+<path d="M28,118 H96 M206,228 H262" stroke-width="1.8"/>
+</g>
+<g fill="#B9DAA5">
+<path d="M34,115 C42,103 52,99 60,103 C66,97 76,99 82,107 L88,115 Z"/>
+<path d="M212,225 C220,215 230,213 238,219 C242,215 248,217 254,225 Z"/>
+</g>
+<g fill="#F2B8B5">
+<use href="#p" transform="translate(192,86) rotate(30)"/>
+<use href="#p" transform="translate(286,196) rotate(-40)"/>
+<use href="#p" transform="translate(30,232) rotate(70)"/>
+</g>
+</svg>

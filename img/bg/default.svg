@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+<!-- 通用：淡波線＋虛線路線（Claude 2026-12-08；所有元素都不碰邊界） -->
+<g fill="none" stroke-linecap="round">
+<path d="M18,64 C54,53 90,53 126,64 S198,75 234,64" stroke="#A8D3E6" stroke-width="2.4"/>
+<path d="M86,214 C122,203 158,203 194,214 S266,225 302,214" stroke="#A8D3E6" stroke-width="2.4"/>
+<path d="M60,132 C100,108 150,160 196,130 S262,112 280,140" stroke="#C9BBA5" stroke-width="2" stroke-dasharray="4 6"/>
+</g>
+<g fill="#F2A497"><circle cx="60" cy="132" r="3.5"/><circle cx="280" cy="140" r="3.5"/><circle cx="40" cy="290" r="2.5"/></g>
+</svg>

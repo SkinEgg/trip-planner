@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.08a";
+  const APP_VERSION = "2026.12.08b";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -250,6 +250,9 @@
   /* ---------------- 頂部 ---------------- */
   function renderTop() {
     $("#tripTitle").textContent = tripCfg().name;
+    // 背景花紋、季節色依旅程換（2026-12-08，css 的 data-scene）；地圖分頁不鋪花紋（data-tab）
+    document.documentElement.dataset.scene = tripScene(tripCfg());
+    document.documentElement.dataset.tab = state.tab;
     $("#dateLabel").textContent = L_.sameDay(state.date, today()) ? "今天 " + L_.dateLabel(state.date) : L_.dateLabel(state.date);
     $("#dateBtn").classList.toggle("not-today", !L_.sameDay(state.date, today()));
     // 窄螢幕只顯示圖示（2026-12-05 UI 評估 #23）：「💾 本機模式」拆成圖示＋文字，完整文字放 title
@@ -1828,7 +1831,14 @@
         <circle cx="216" cy="116" r="5" fill="#F6D27A"/><circle cx="280" cy="116" r="5" fill="#F6D27A"/>
       </g></g></svg>`
   };
-  function heroScene(t) { return /岡山|広島|廣島|尾道|宮島|倉敷|瀬戸内|瀨戶內|四国|四國/.test((t.dest || "") + (t.name || "")) ? "setouchi" : "default"; }
+  // 旅程的場景：瀬戸内（春，櫻粉）、東京（秋，銀杏黃）、其他（通用）。背景花紋、季節色、頂部插圖都看這個
+  function tripScene(t) {
+    const s = (t.dest || "") + (t.name || "") + (t.id || "");
+    if (/岡山|広島|廣島|尾道|宮島|倉敷|瀬戸内|瀨戶內|四国|四國/.test(s)) return "setouchi";
+    if (/東京|tokyo/i.test(s)) return "tokyo";
+    return "default";
+  }
+  function heroScene(t) { return tripScene(t) === "setouchi" ? "setouchi" : "default"; }
   function countdownHtml(t) {
     if (!t.start_date) return "";
     const day = s => new Date(s + "T00:00:00");
@@ -2530,6 +2540,7 @@
   /* ---------------- 分頁與整體重畫 ---------------- */
   function switchTab(tab) {
     state.tab = tab; persistUi();
+    document.documentElement.dataset.tab = tab;
     document.querySelectorAll(".bottom-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
     ["map", "list", "schedule", "rec", "tools", "more"].forEach(t => $("#" + t + "View").classList.toggle("active", t === tab));
     $("#quickRow").hidden = tab !== "map" && tab !== "list";
