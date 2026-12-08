@@ -840,14 +840,17 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
    花紋是 img/bg/ 的 SVG 平鋪圖（元素不碰邊界，保證無縫），鋪在分頁內容後面；卡片維持素色。
    濃淡只改 --bg-op（淺色、深色各一個數字）；地圖分頁不鋪。季節色只用在下方分頁的目前按鈕、清單分組標題的小色條。 */
 :root[data-scene="setouchi"] { --season-l: #F3D9D8; --season-d: #C99FA1; --bg-tile: url("../img/bg/setouchi.svg"); }
-:root[data-scene="tokyo"] { --season-l: #F0DDA5; --season-d: #C6AD63; --bg-tile: url("../img/bg/tokyo.svg"); }
+:root[data-scene="tokyo"] { --season-l: #F0DDA5; --season-d: #C6AD63; --bg-tile: url("../img/bg/tokyo.svg"); --bg-size: 600px 300px; }   /* 東京是兩欄錯開的圖 */
 :root[data-scene="default"] { --bg-tile: url("../img/bg/default.svg"); }
-:root[data-style="ehon"] { --season: var(--season-l, var(--e-yellow)); --bg-op: .7; }
+:root[data-style="ehon"] { --season: var(--season-l, var(--e-yellow)); --bg-op: .5; }   /* 淺色 .7 → .5（ChatGPT 實作回饋） */
 @media (prefers-color-scheme: dark) {
   :root[data-style="ehon"]:not([data-theme="light"]) { --season: var(--season-d, var(--e-yellow)); --bg-op: .3; }
 }
 :root[data-style="ehon"][data-theme="dark"] { --season: var(--season-d, var(--e-yellow)); --bg-op: .3; }
-[data-style="ehon"] .views::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--bg-tile, none) 0 0 / 300px 300px repeat; opacity: var(--bg-op); }
+[data-style="ehon"] .views::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--bg-tile, none) 0 0 / var(--bg-size, 300px 300px) repeat; opacity: var(--bg-op); }
 :root[data-tab="map"] .views::before { display: none; }
+/* 卡片外面的說明文字墊一塊紙色，花紋不會跑到字後面（ChatGPT 實作回饋：行程頁提醒說明） */
+[data-style="ehon"] .view > p.small, [data-style="ehon"] .list-count, [data-style="ehon"] .rec-center > label, [data-style="ehon"] .tools-head > h2 {
+  width: fit-content; max-width: 100%; background: var(--paper); box-shadow: 0 0 0 5px var(--paper); border-radius: 6px; }
 [data-style="ehon"] .bottom-nav button.active span { background: var(--season); color: var(--e-on); }
 [data-style="ehon"] .lg-muni > summary .lg-name::before { content: ""; display: inline-block; width: 6px; height: 18px; margin-right: 8px; vertical-align: -.25em; border-radius: 3px; background: var(--season); box-shadow: inset 0 0 0 1.5px var(--e-stroke); }
