@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.08e";
+  const APP_VERSION = "2026.12.09a";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -266,13 +266,25 @@
       `<div class="quick-scroll"><button class="chip must ${state.f.must ? "on" : ""}" data-q="must">${IC("star")}必去</button>` +
       L_.GROUPS.filter(g => groupsPresent.has(g.id)).map(g =>
         `<button class="chip ${state.f.groups.includes(g.id) ? "on" : ""}" data-q="g:${g.id}">${IC(L_.GROUP_KEY[g.id])}${g.label}</button>`).join("") +
-      `</div><button class="chip filter-btn" data-q="filter">${IC("filter")}篩選${n ? `<span class="dot">${n}</span>` : ""}</button>`;
+      `</div><button class="qs-more" data-q="more" aria-label="看更多快篩" tabindex="-1">›</button>` +
+      `<button class="chip filter-btn" data-q="filter">${IC("filter")}篩選${n ? `<span class="dot">${n}</span>` : ""}</button>`;
+    quickEdges();
   }
+  // 快篩列右邊（左邊）還有東西時加 more-r（more-l）：顯示淡出和「›」，窄螢幕一看就知道可以滑（2026-12-09）
+  function quickEdges() {
+    const qs = $("#quickRow .quick-scroll"); if (!qs) return;
+    const r = qs.scrollLeft + qs.clientWidth < qs.scrollWidth - 2, l = qs.scrollLeft > 2;
+    qs.classList.toggle("more-r", r); qs.classList.toggle("more-l", l);
+    $("#quickRow").classList.toggle("more-r", r);
+  }
+  $("#quickRow").addEventListener("scroll", quickEdges, true);
+  window.addEventListener("resize", quickEdges);
   $("#quickRow").addEventListener("click", e => {
     const b = e.target.closest("[data-q]"); if (!b) return;
     const q = b.dataset.q;
     if (q === "must") state.f.must = !state.f.must;
     else if (q === "filter") { openFilter(); return; }
+    else if (q === "more") { $("#quickRow .quick-scroll").scrollLeft += 140; quickEdges(); return; }
     else if (q.startsWith("g:")) {
       const id = q.slice(2);
       toggleIn(state.f.groups, id);

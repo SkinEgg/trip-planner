@@ -854,18 +854,48 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
   width: fit-content; max-width: 100%; background: var(--paper); box-shadow: 0 0 0 5px var(--paper); border-radius: 6px; }
 [data-style="ehon"] .bottom-nav button.active span { background: var(--season); color: var(--e-on); }
 [data-style="ehon"] .lg-muni > summary .lg-name::before { content: ""; display: inline-block; width: 6px; height: 18px; margin-right: 8px; vertical-align: -.25em; border-radius: 3px; background: var(--season); box-shadow: inset 0 0 0 1.5px var(--e-stroke); }
-/* 紙質（2026-12-08；ChatGPT 回饋後調淡）：頁面、上下列、日期列鋪很淡的顆粒（像和紙）；卡片用半透明卡片色蓋掉大半，看起來是比較平滑的畫紙。
-   顆粒是 img/paper 的 128px 小圖重複鋪：淺色是淡暖褐點，深色是只比底色亮一點的暖灰點。
-   說明文字墊底、詳情面板（sheet／peek）不鋪，讀字的地方保持乾淨。只套繪本風格，地圖分頁不鋪。 */
-:root[data-style="ehon"] { --grain: url("../img/paper/grain-light.png"); --grain-card: 72%; --paper-lift: 2px 2px 0 rgba(62,58,57,.09); }
-@media (prefers-color-scheme: dark) { :root[data-style="ehon"]:not([data-theme="light"]) { --grain: url("../img/paper/grain-dark.png"); --grain-card: 65%; --paper-lift: 2px 2px 0 rgba(0,0,0,.3); } }
-:root[data-style="ehon"][data-theme="dark"] { --grain: url("../img/paper/grain-dark.png"); --grain-card: 65%; --paper-lift: 2px 2px 0 rgba(0,0,0,.3); }
+/* 紙質（2026-12-08；ChatGPT 回饋後調淡）：頁面、上下列、日期列鋪很淡的顆粒（像和紙）。
+   顆粒是 img/paper 的 128px 小圖重複鋪：淺色是淡暖褐點，深色是只比底色亮一點的暖灰點。只套繪本風格，地圖分頁不鋪。 */
+:root[data-style="ehon"] { --grain: url("../img/paper/grain-light.png"); }
+@media (prefers-color-scheme: dark) { :root[data-style="ehon"]:not([data-theme="light"]) { --grain: url("../img/paper/grain-dark.png"); } }
+:root[data-style="ehon"][data-theme="dark"] { --grain: url("../img/paper/grain-dark.png"); }
 [data-style="ehon"] .views, [data-style="ehon"] .topbar, [data-style="ehon"] .bottom-nav, [data-style="ehon"] .day-tabs { background-image: var(--grain); }
 :root[data-tab="map"] .views { background-image: none; }
-[data-style="ehon"] .card, [data-style="ehon"] .panel, [data-style="ehon"] .day, [data-style="ehon"] .lg-muni, [data-style="ehon"] .trip-row {
-  background-image: linear-gradient(color-mix(in srgb, var(--card) var(--grain-card), transparent), color-mix(in srgb, var(--card) var(--grain-card), transparent)), var(--grain); }
-/* 紙片陰影：右下 2px 硬邊、不模糊，只給主要卡片 */
-[data-style="ehon"] .card, [data-style="ehon"] .panel, [data-style="ehon"] .day, [data-style="ehon"] .lg-muni { box-shadow: var(--paper-lift); }
-/* 卡片裡的卡片、詳情面板裡的東西：不重複鋪顆粒、不加陰影 */
-[data-style="ehon"] .lg-muni .card, [data-style="ehon"] .day .card, [data-style="ehon"] .peek .card, [data-style="ehon"] .sheet .card, [data-style="ehon"] .sheet .panel, [data-style="ehon"] .sheet .trip-row,
-[data-style="ehon"] .peek .panel { background-image: none; box-shadow: none; }
+
+/* 內容卡＝無框紙片（2026-12-09，依卡片紙質評審意見）：
+   - 景點卡、工具卡、每日行程卡、「現在」等面板拿掉墨線框，用一層柔和陰影分隔；卡面是很淡的水彩紙斑紋（img/paper/card-*.png，256px，淺色約 6%、深色約 4%）。
+   - 清單分組框（父層）不加框、不加陰影，只鋪一層淡底色；裡面的景點卡用較輕的陰影，密集清單不會每列都浮很高。
+   - 深色模式另加 1px 低對比描邊（--card-edge），卡片不只靠陰影辨形。
+   - 按鈕、輸入框、篩選膠囊等可操作的元件維持墨線框；詳情面板裡的卡片不鋪紋理、不加陰影，只留細線。 */
+:root[data-style="ehon"] {
+  --card-tex: url("../img/paper/card-light.png");
+  --card-edge: 0 0 0 0 transparent;
+  --card-shadow: 0 1px 6px rgba(70,50,30,.20);
+  --card-shadow-dense: 0 1px 4px rgba(70,50,30,.16);
+  --group-bg: #F7F1E7;
+}
+@media (prefers-color-scheme: dark) { :root[data-style="ehon"]:not([data-theme="light"]) {
+  --card-tex: url("../img/paper/card-dark.png"); --card-edge: 0 0 0 1px rgba(243,237,226,.14);
+  --card-shadow: 0 2px 8px rgba(0,0,0,.40); --card-shadow-dense: 0 1px 5px rgba(0,0,0,.32); --group-bg: #2A2724; } }
+:root[data-style="ehon"][data-theme="dark"] {
+  --card-tex: url("../img/paper/card-dark.png"); --card-edge: 0 0 0 1px rgba(243,237,226,.14);
+  --card-shadow: 0 2px 8px rgba(0,0,0,.40); --card-shadow-dense: 0 1px 5px rgba(0,0,0,.32); --group-bg: #2A2724; }
+[data-style="ehon"] :is(.card, .panel, .day) {
+  border-color: transparent; background-image: var(--card-tex); background-size: 256px 256px; box-shadow: var(--card-edge), var(--card-shadow); }
+[data-style="ehon"] :is(.card, .panel, .day):nth-child(3n+2) { background-position: -90px -150px; }
+[data-style="ehon"] :is(.card, .panel, .day):nth-child(3n) { background-position: -170px -60px; }
+[data-style="ehon"] .lg-muni { border-color: transparent; background: var(--group-bg); box-shadow: none; }
+[data-style="ehon"] .lg-muni .card { box-shadow: var(--card-edge), var(--card-shadow-dense); }
+[data-style="ehon"] :is(.sheet, .peek) :is(.card, .panel) { background-image: none; box-shadow: none; }
+[data-style="ehon"] .sheet :is(.card, .panel) { border: 2px solid var(--line); }
+
+/* 快篩列（375px 窄螢幕）：右邊還有快篩時，右緣淡出＋顯示「›」；捲到最右才收起。「篩選」前面加一條分隔線，和快篩分開 */
+.quick-scroll { -webkit-mask-image: none; mask-image: none; padding-right: 0; }
+.quick-scroll.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.quick-scroll.more-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+.quick-scroll.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 40px), transparent); }
+.qs-more { flex-shrink: 0; display: none; align-items: center; justify-content: center; width: 26px; height: 34px; margin-left: -4px; border: 0; background: none; color: var(--ink); font-size: 22px; font-weight: 800; line-height: 1; padding: 0; }
+.quick-row.more-r .qs-more { display: inline-flex; }
+.quick-row .chip.filter-btn { position: relative; margin-left: 9px; }
+.quick-row .chip.filter-btn::before { content: ""; position: absolute; left: -10px; top: 5px; bottom: 5px; width: 2px; border-radius: 2px; background: var(--line); }
+[data-style="ehon"] .quick-row .chip.filter-btn::before { background: var(--e-stroke); opacity: .35; }
