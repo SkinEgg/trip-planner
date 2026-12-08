@@ -17,7 +17,8 @@
   };
   // 只屬於某次旅程的欄位：存在旅程清單，不進地點資料庫
   // （expectation 是 2026-11-22 取消的期待度，App 不再使用；留著是為了匯入舊 JSON 時仍歸到旅程清單，不混進地點資料庫）
-  const TRIP_FIELDS = ["expectation", "goals", "must_go", "archived", "archive_date", "archive_reason", "status"];
+  // expect_high：期待度「高」（2026-12-08 使用者決定恢復期待度，但只有普通／高、不計分；沒設＝普通）
+  const TRIP_FIELDS = ["expectation", "expect_high", "goals", "must_go", "archived", "archive_date", "archive_reason", "status"];
   const isTripField = k => TRIP_FIELDS.includes(k);
 
   const K_LOCAL = "tripapp.local.v2";     // 本機模式：整份資料 { places, plans, trips }
