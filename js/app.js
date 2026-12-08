@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.07j";
+  const APP_VERSION = "2026.12.08a";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -1015,7 +1015,10 @@
         : "",
       // 自己又看到一次推薦就按 ＋1（2026-12-07 使用者決定：當作自己操作的一部分，Claude 整理來源時也照樣記）
       `<div class="d-hot">${rep != null ? `社群熱推 <b class="d-num">${rep + 1}</b> 次<span class="paren">（重複分數 +${rep}）</span>`
-        : L_.mentionCount(it) ? `社群熱推 <b class="d-num">${L_.mentionCount(it)}</b> 次` : `<span class="small">又看到別人推薦？</span>`}<button class="hot-plus" data-act="hot-plus">${IC("hot")}＋1</button></div>`
+        : L_.mentionCount(it) ? `社群熱推 <b class="d-num">${L_.mentionCount(it)}</b> 次` : `<span class="small">又看到別人推薦？</span>`}<button class="hot-plus" data-act="hot-plus">${IC("hot")}＋1</button></div>`,
+      // 期待度（2026-12-08 恢復）：只有普通／高，不計分；高的在推薦排前面
+      `<div class="d-expect"><span>期待度</span><span class="seg" role="group" aria-label="期待度">${[["普通", false], ["高", true]].map(([t, v]) =>
+        `<button type="button" class="${L_.isExpectHigh(it) === v ? "on" : ""}" data-act="expect" data-v="${v}" aria-pressed="${L_.isExpectHigh(it) === v}">${t}</button>`).join("")}</span><span class="small">高＝推薦時排前面</span></div>`
     ].join("");
     // 目標：只是清單，不計分（2026-11-22）。2026-12-07 改成一排小標籤，按「＋ 新增」才出現輸入框
     const goals = L_.goalList(it);
@@ -1024,6 +1027,7 @@
     // 「查看日期」那天的公休狀態放在「營業」那一塊（2026-12-07），上方只留必去、封存、驗證
     const badges = [
       it.must_go ? `<span class="badge b-must">${IC("star", "fill")}必去</span>` : "",
+      L_.isExpectHigh(it) ? `<span class="badge b-expect">${IC("sparkle")}期待度高</span>` : "",
       it.archived ? '<span class="badge b-arch">已封存</span>' : "",
       { ok: `<span class="vlv v-ok">${IC("verified")}已驗證</span>`, partial: `<span class="vlv v-partial">${IC("partial")}部分驗證</span>`, warn: `<span class="vlv v-warn">${IC("unverified")}未驗證／有疑慮</span>`, none: "" }[L_.verifyLevel(it.verify)]
     ].filter(Boolean).join(" ");
@@ -1175,6 +1179,10 @@
       return;
     }
     if (a.dataset.act === "must") window.Store.patch(id, { must_go: !it.must_go });
+    if (a.dataset.act === "expect") {
+      const v = a.dataset.v === "true";
+      if (L_.isExpectHigh(it) !== v) { window.Store.patch(id, { expect_high: v }); toast(v ? "期待度設為高：推薦時會排前面" : "期待度改回普通"); }
+    }
     if (a.dataset.act === "onmap") { closeOverlay(); switchTab("map"); setTimeout(() => selectOnMap(id), 120); }
     // 從詳情直接排進行程（2026-12-05 UI 評估 #18）：日期預設「查看日期」，地點已選好
     if (a.dataset.act === "tosched") { hideOverlays(true); openSchedEdit(null, { poi_id: id }); return; }
@@ -1694,7 +1702,9 @@
       .map(it => ({ it, d: L_.distanceM(o, it.coord) }))
       .sort((a, b) => a.d - b.d);
   }
-  const nearGoals = () => nearbyOf(hasGoal).filter(x => x.d <= NEAR_M);
+  // 期待度高的排前面（2026-12-08 使用者決定）；同一級裡維持原本的順序（Array.sort 是穩定排序）
+  const expectFirst = list => list.sort((a, b) => (L_.isExpectHigh(b.it) ? 1 : 0) - (L_.isExpectHigh(a.it) ? 1 : 0));
+  const nearGoals = () => expectFirst(nearbyOf(hasGoal).filter(x => x.d <= NEAR_M));
   function suggestions(kind) {
     const opt = L_.SUGGEST.find(o => o.id === kind);
     if (!opt) return [];
@@ -1707,8 +1717,9 @@
     if (kind === "hot") list = list.filter(x => x.d <= NEAR_M).sort((a, b) => L_.mentionCount(b.it) - L_.mentionCount(a.it) || a.d - b.d)
       .concat(list.filter(x => x.d > NEAR_M));
     // 「附近」＝直線 3 km 內；3 km 內都沒有時，列最近的 3 個並標「較遠」
-    const near = list.filter(x => x.d <= NEAR_M);
-    return near.length ? near.slice(0, 6) : list.slice(0, 3).map(x => Object.assign(x, { far: true }));
+    // 期待度高的先列（3 km 內最多 6 個，所以高的不會被擠掉）
+    const near = expectFirst(list.filter(x => x.d <= NEAR_M));
+    return near.length ? near.slice(0, 6) : expectFirst(list.slice(0, 3)).map(x => Object.assign(x, { far: true }));
   }
   function sgRowHtml({ it, d }) {
     const goals = L_.openGoals(it);
@@ -1720,7 +1731,7 @@
     return `<div class="sg-row" data-id="${esc(it.id)}">
       ${cardIcon(it)}
       <div class="card-main"><div class="card-name">${esc(nameOf(it))}</div>
-        <div class="card-sub">${osBadge}${cautionBadges(it, 2)}<span class="rg">${[esc(L_.subOf(it) || ""), nw(`${IC("pin")}${L_.fmtDistance(d)}`), nw(`約 ${L_.travelMinutes(recOrigin(), it.coord)} 分`), food != null ? nw(`餐飲 ${Math.round(food * 10) / 10}`) : "", hot >= 2 ? nw(`${IC("hot")}${hot} 次提到`) : ""].filter(Boolean).join(" · ")}</span></div>
+        <div class="card-sub">${L_.isExpectHigh(it) ? `<span class="badge b-expect">${IC("sparkle")}期待高</span>` : ""}${osBadge}${cautionBadges(it, 2)}<span class="rg">${[esc(L_.subOf(it) || ""), nw(`${IC("pin")}${L_.fmtDistance(d)}`), nw(`約 ${L_.travelMinutes(recOrigin(), it.coord)} 分`), food != null ? nw(`餐飲 ${Math.round(food * 10) / 10}`) : "", hot >= 2 ? nw(`${IC("hot")}${hot} 次提到`) : ""].filter(Boolean).join(" · ")}</span></div>
         ${goals.length ? `<div class="card-goals">${IC("target")}${goals.map(goalLabel).join("、")}</div>` : ""}</div>
       <a class="go-btn" href="${esc(L_.navUrl(it))}" target="_blank" rel="noopener" title="導航" aria-label="導航到 ${esc(nameOf(it))}" data-go>${IC("nav")}</a>
     </div>`;
@@ -1759,7 +1770,7 @@
       html += list.length ? (list[0].far ? `<p class="small">${but}3 km 內沒有${but ? "其他" : ""}符合的地點，以下是最近的：</p>` : "") + `<div class="suggest-list">${list.map(sgRowHtml).join("")}</div>`
         : `<p class="small">${but || ""}附近沒有其他符合的地點（或都公休）。</p>`;
     }
-    html += `</div><p class="small">依直線距離排序（社群熱推先比被提到的次數）；已排除${dayWord()}公休、已封存的地點。「營業中／幾點開」依營業時間粗估。交通時間是粗估，以 Google Maps 為準。</p>`;
+    html += `</div><p class="small">期待度高的排前面，其他依直線距離排序（社群熱推先比被提到的次數）；已排除${dayWord()}公休、已封存的地點。「營業中／幾點開」依營業時間粗估。交通時間是粗估，以 Google Maps 為準。</p>`;
     return html;
   }
   function renderRec() { $("#recView").innerHTML = recHtml(); }

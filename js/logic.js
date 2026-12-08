@@ -3,6 +3,7 @@
    - 餐飲分數（comboScore）：只有餐飲類＝Google 評分＋Tabelog 評分（有幾個加幾個）
    - 期待度（expectation）、目標分數（goals[].exp）不再顯示也不再計分；舊資料留在資料庫不刪
    - 重複分數（repeatScore，2026-11-27 使用者決定）：目標「社群熱推」（n＝總共提到幾次；舊名「重複提及 ×N」）每重複一次 1 分＝N−1，所有類型都有
+   - 期待度高（expect_high，2026-12-08 恢復）：只有普通／高，不計分；推薦時排前面
    - 必去是獨立標記，不進分數 */
 (function () {
   "use strict";
@@ -45,6 +46,9 @@
   function openGoals(item) { return goalList(item).filter(g => !g.done && !isHotGoal(g)); }
   function isHotGoal(g) { return g.name === HOT_GOAL || /^重複提及/.test(g.name); }
   function hasHot(item) { return goalList(item).some(isHotGoal); }
+  // 期待度（2026-12-08 恢復）：只有普通／高，不計分；使用者有特別說的才是高，推薦時排前面
+  // 舊的 expectation（1–5 分）是 2026-11-22 取消的那套，不拿來判斷
+  function isExpectHigh(item) { return item.expect_high === true; }
   /* 重複分數（2026-11-27 使用者決定「重複一次一分」）：總共提到 N 次，第一次不算，之後每重複一次 1 分＝N−1。
      2026-12-03 起目標統一叫「社群熱推」，次數放在目標的 n（{ name: "社群熱推", n: N }），只在清單卡片和詳情頁的分數顯示；
      舊名稱「重複提及 ×N」仍然讀得懂。沒有這個目標＝null。舊資料的 goals[].exp 不使用 */
@@ -422,7 +426,7 @@
   ];
 
   window.Logic = {
-    esc, norm, deriveIsFood, gmTierOf, tabelogTierOf, comboScore, goalList, openGoals, isHotGoal, hasHot, repeatScore, mentionCount, HOT_GOAL,
+    esc, norm, deriveIsFood, gmTierOf, tabelogTierOf, comboScore, goalList, openGoals, isHotGoal, hasHot, isExpectHigh, repeatScore, mentionCount, HOT_GOAL,
     GROUPS, FOOD_TYPES, TRAITS, ACT_LABEL, MAIN, splitCategory, groupKind, foodType, actsOf, traitsOf, groupOf, subOf, typeRank, iconKey, GROUP_KEY, isGinkgo, isMatcha, verifyLevel, ENV, envOf, envIds,
     regionKeys, regionLabel,
     closedOn, sameDay, dateLabel, distanceM, fmtDistance, newId, mapsUrl, navUrl, travelMinutes, SUGGEST,

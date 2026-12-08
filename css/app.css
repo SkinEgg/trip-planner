@@ -824,3 +824,13 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 .sv-lines .paren { color: var(--muted); font-size: 13.5px; }
 .d-links .sched-tool { display: block; margin-top: 6px; }
 .sched-row:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 10px; }
+/* 期待度（2026-12-08）：只有普通／高；高＝推薦排前面 */
+.badge.b-expect { background: var(--teal-soft); color: var(--teal); }
+[data-style="ehon"] .badge.b-expect { background: var(--e-water); color: var(--ink); }
+.d-expect { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.d-expect .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.d-expect .seg button { border: 0; background: var(--paper); color: var(--ink); padding: 4px 14px; min-height: 34px; font-size: 13px; font-weight: 800; }
+.d-expect .seg button + button { border-left: 1px solid var(--line); }
+.d-expect .seg button.on { background: var(--teal); color: #fff; }
+[data-style="ehon"] .d-expect .seg { border: var(--e-thin); }
+[data-style="ehon"] .d-expect .seg button.on { background: var(--e-water); color: var(--ink); }
