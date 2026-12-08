@@ -16,7 +16,7 @@ const SHELL = [
   "icons/icon-192.png", "icons/apple-touch-icon.png"
 ];
 // 地點圖片清單（線上版也有）；抓不到也不影響 App 啟動
-const OPTIONAL = ["data/photos.js", "img/hero_setouchi_spring_night.jpg", "img/bg/setouchi.svg", "img/bg/tokyo.svg", "img/bg/default.svg"];
+const OPTIONAL = ["data/photos.js", "img/hero_setouchi_spring_night.jpg", "img/bg/setouchi.svg", "img/bg/tokyo.svg", "img/bg/default.svg", "img/paper/grain-light.png", "img/paper/grain-dark.png"];
 const LIBS = [
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js",
