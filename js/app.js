@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.09a";
+  const APP_VERSION = "2026.12.18a";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -313,7 +313,7 @@
   /* 上方日期按鈕（2026-12-07 第二次人格測試 C2）：先列今天和旅程的每一天，
      不在裡面的才點「其他日期…」開系統日曆（系統日曆從今天開始，要滑好幾個月） */
   $("#dateBtn").addEventListener("click", () => {
-    const days = tripDays();
+    const days = tripDays("all");
     if (!days.length) { openNativeDate(); return; }
     showOverlay("day");
     const chip = (v, label, on) => `<button class="chip ${on ? "on" : ""}" data-day="${v}">${esc(label)}</button>`;
@@ -618,7 +618,7 @@
       // 初始範圍（2026-12-05 UI 評估 #13）：「查看日期」那天行程裡的地點；沒有的話用旅行中心 100 km 內的地點＋必去
       // （尾道、新見這類 60 km 外的區域也要看得到；福島這種遠點才排除）
       fitted = true;
-      const dayPts = daySorted(ymd(state.date)).map(schedPlace).filter(it => it && Array.isArray(it.coord));
+      const dayPts = daySorted(ymd(state.date), "core").map(schedPlace).filter(it => it && Array.isArray(it.coord));
       const near = withCoord.filter(it => it.must_go || L_.distanceM(tripCfg().center, it.coord) < 100000);
       const pts = (dayPts.length ? dayPts : near.length ? near : withCoord).map(it => it.coord);
       map.fitBounds(L.latLngBounds(pts), { padding: [14, 14], maxZoom: 14 });
@@ -837,7 +837,7 @@
       .map(([t, n]) => chip("traits", t, `${t} ${n}`, f.traits.includes(t))).join("");
     const sw = (key, label) => `<div class="f-row"><span>${label}</span><label class="switch"><input type="checkbox" role="switch" aria-label="${label}" data-sw="${key}" ${f[key] ? "checked" : ""}><span></span></label></div>`;
     // 旅程的每一天直接列出來，不用從日曆滑（2026-12-03 測試 C5）
-    const days = tripDays();
+    const days = tripDays("all");
     const dayChips = days.length ? `<div class="chips day-chips">${days.map(d => {
       const dt = new Date(d + "T00:00:00");
       return `<button class="chip ${L_.sameDay(dt, state.date) ? "on" : ""}" data-f="day" data-v="${d}">${esc(L_.dateLabel(dt))}</button>`;
@@ -1384,6 +1384,12 @@
   const LEAD_BUFFER = 10;          // 出發提醒多留的分鐘數
   const FREE_GAP = 45;             // 下一個行程出發前超過這麼多分鐘，就算「沒有排程」
   const NEAR_M = 3000;             // 建議地點的「附近」範圍（直線公尺）
+  /* 子分頁（2026-12-18 使用者）：「核心行程」＝原本的排程；「建議行程」＝AI 依深度規劃排的參考版本（data.plan = "suggest"）。
+     提醒、「現在」、地圖的初始範圍只看核心行程；匯出到行事曆匯出目前這個子分頁。 */
+  const PLANS = [["core", "核心行程"], ["suggest", "建議行程"]];
+  let schedPlan = LS.get("tripapp.schedPlan", "core") === "suggest" ? "suggest" : "core";
+  const planOf = s => s.plan === "suggest" ? "suggest" : "core";
+  const planSched = (plan = schedPlan) => plan === "all" ? window.Store.schedule() : window.Store.schedule().filter(s => planOf(s) === plan);
   function dayLabel(s) {
     const [y, m, d] = s.split("-").map(Number);
     return `${m}/${d}（${"日一二三四五六"[new Date(y, m - 1, d).getDay()]}）`;
@@ -1480,16 +1486,16 @@
     const off = TZ_OFFSET[schedTz(s, key)] ?? 9;
     return new Date(Date.UTC(y, m - 1, d, h - off, mi));
   }
-  function tripDays() {
-    const t = tripCfg(), set = new Set(window.Store.schedule().map(s => s.date).filter(Boolean));
+  function tripDays(plan = schedPlan) {
+    const t = tripCfg(), set = new Set(planSched(plan).map(s => s.date).filter(Boolean));
     if (t.start_date && t.end_date) {
       for (let d = new Date(t.start_date + "T00:00:00"); ymd(d) <= t.end_date; d.setDate(d.getDate() + 1)) set.add(ymd(d));
     }
     return [...set].sort();
   }
   // 同一天裡：有時間的依時間排，沒有時間的依原本順序
-  function daySorted(date) {
-    return window.Store.schedule().filter(s => s.date === date)
+  function daySorted(date, plan = schedPlan) {
+    return planSched(plan).filter(s => s.date === date)
       .sort((a, b) => (a.order || 0) - (b.order || 0));
   }
   // 新增或改時間時，算出它在當天的位置（夾在前後兩個有時間的項目中間）
@@ -1505,7 +1511,7 @@
 
   // 目前進行中的行程（開始後到結束；沒寫結束就算 60 分鐘）
   function currentPlan(now) {
-    return window.Store.schedule().find(s => {
+    return planSched("core").find(s => {
       const a = schedAt(s, "start"); if (!a) return false;
       const b = schedAt(s, "end") || new Date(a.getTime() + 60 * 60000);
       return a <= now && now < b;
@@ -1514,7 +1520,7 @@
   // 下一個有時間的行程，與建議出發時間
   function nextPlan(now) {
     let best = null;
-    window.Store.schedule().forEach(s => {
+    planSched("core").forEach(s => {
       const at = schedAt(s, "start");
       if (at && at > now && (!best || at < best.startAt)) best = { item: s, startAt: at };
     });
@@ -1523,7 +1529,7 @@
     let from = state.me, fromLabel = "目前位置";
     if (!from) {
       // 還沒有定位：用同一天前一個有地點的行程當起點；都沒有就從住宿出發
-      const before = daySorted(best.item.date).filter(s => s.id !== best.item.id && (s.order || 0) < (best.item.order || 0));
+      const before = daySorted(best.item.date, "core").filter(s => s.id !== best.item.id && (s.order || 0) < (best.item.order || 0));
       const prev = before.reverse().map(schedNavTarget).find(p => p && p.coord);
       const base = tripBase();
       if (prev) { from = prev.coord; fromLabel = nameOf(prev); }
@@ -1887,14 +1893,19 @@
         <button class="chip ${schedDay ? "" : "on"}" data-day="" role="tab" aria-selected="${!schedDay}">全部</button>
         ${allDays.map(d => `<button class="chip ${d === schedDay ? "on" : ""}" data-day="${d}" role="tab" aria-selected="${d === schedDay}">${esc(dayLabel(d))}${d === today ? " ・今天" : ""}</button>`).join("")}
       </div>` : "";
-    $("#scheduleView").innerHTML = `${heroHtml()}${baseHtml()}
-      <div class="panel now-card"><h3>現在</h3><div id="nowCard">${nowHtml()}</div></div>
+    const core = schedPlan === "core";
+    const folderTabs = `<div class="folder-tabs" role="tablist" aria-label="行程版本">
+        ${PLANS.map(([k, label]) => `<button class="ftab ${k === schedPlan ? "on" : ""}" data-plan="${k}" role="tab" aria-selected="${k === schedPlan}">${label}</button>`).join("")}
+      </div>`;
+    $("#scheduleView").innerHTML = `${folderTabs}${heroHtml()}${baseHtml()}
+      ${core ? `<div class="panel now-card"><h3>現在</h3><div id="nowCard">${nowHtml()}</div></div>` : ""}
       <div class="sched-tools">
         <button class="btn" data-s="add">＋ 新增行程</button>
         <button class="btn" data-s="ics">${IC("calendar")}匯出到行事曆</button>
-        <button class="btn ${remindOn() ? "must-on" : ""}" data-s="remind">${remindOn() ? IC("bell") + "提醒：開" : IC("bell-off") + "提醒：關"}</button>
+        ${core ? `<button class="btn ${remindOn() ? "must-on" : ""}" data-s="remind">${remindOn() ? IC("bell") + "提醒：開" : IC("bell-off") + "提醒：關"}</button>` : ""}
       </div>
-      <p class="small">排程草案：可以隨時改。提醒只在 App 開著時有效；要在背景也收到提醒，請「匯出到行事曆」。</p>
+      <p class="small">${core ? "排程草案：可以隨時改。提醒只在 App 開著時有效；要在背景也收到提醒，請「匯出到行事曆」。"
+        : "AI 排的參考版本，可以拿來和核心行程比較。提醒和「現在」只看核心行程；車次時間是參考值，出發前要再查。"}</p>
       ${dayTabs}
       ${days.length ? days.map(date => `
         <div class="day ${date === today ? "today" : ""}${pop ? " pop" : ""}">
@@ -1925,7 +1936,7 @@
               ${go ? `<a class="go-btn" href="${esc(L_.navUrl(go))}" target="_blank" rel="noopener" title="導航" data-go>${IC("nav")}</a>` : ""}
             </div>`;
           }).join("") || (daySorted(date).some(s => s.pin) ? "" : '<div class="small sched-empty">（這天還沒有安排）</div>')}
-        </div>`).join("") : emptyHtml("還沒有排程。按「＋ 新增行程」開始，或到「推薦」分頁找附近的地點。")}`;
+        </div>`).join("") : emptyHtml(core ? "還沒有排程。按「＋ 新增行程」開始，或到「推薦」分頁找附近的地點。" : "這個旅程還沒有建議行程。")}`;
     // 選了某一天：把那天的日期鈕捲到看得到的地方（2026-12-05 UI 評估 #15）
     const onTab = schedDay && $("#scheduleView .day-tabs .chip.on");
     if (onTab) { const bar = onTab.parentElement; bar.scrollLeft = onTab.offsetLeft - (bar.clientWidth - onTab.offsetWidth) / 2; }
@@ -1936,6 +1947,11 @@
   });
   $("#scheduleView").addEventListener("click", async e => {
     if (e.target.closest("[data-go]")) return;
+    const ft = e.target.closest("[data-plan]");
+    if (ft) {
+      if (ft.dataset.plan !== schedPlan) { schedPlan = ft.dataset.plan; LS.set("tripapp.schedPlan", schedPlan); renderSchedule(); $("#scheduleView").scrollTop = 0; }
+      return;
+    }
     const dt = e.target.closest("[data-day]");
     if (dt) {
       const next = dt.dataset.day || null;
@@ -2132,6 +2148,7 @@
     if (!v.poi_id && !v.title && !(v.pin && v.url)) { alert("請選一個地點，或填標題"); return; }
     const old = editingSid && window.Store.schedule().find(x => x.id === editingSid);
     if (!old || old.date !== v.date || old.start !== v.start) v.order = orderFor(v.date, v.start, editingSid);
+    if (!old && schedPlan === "suggest") v.plan = "suggest";   // 在建議行程裡新增的，留在建議行程
     if (old) window.Store.patchSched(editingSid, v); else window.Store.addSched(v);
     // 改舊的：存完回到那一項的詳情；新增的：關掉
     if (old) openSchedView(editingSid); else closeOverlay();
@@ -2142,7 +2159,7 @@
   function icsText(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
   function icsTime(date, time) { return date.replace(/-/g, "") + "T" + time.replace(":", "") + "00"; }
   function exportIcs() {
-    const all = window.Store.schedule().filter(s => s.date && s.start);
+    const all = planSched().filter(s => s.date && s.start);
     if (!all.length) { alert("還沒有排定時間的行程。"); return; }
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
     const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//trip-planner//schedule//ZH", "CALSCALE:GREGORIAN",

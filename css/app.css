@@ -899,3 +899,13 @@ summary.goal-head::before { content: "▸"; color: var(--muted); flex-shrink: 0;
 .quick-row .chip.filter-btn { position: relative; margin-left: 9px; }
 .quick-row .chip.filter-btn::before { content: ""; position: absolute; left: -10px; top: 5px; bottom: 5px; width: 2px; border-radius: 2px; background: var(--line); }
 [data-style="ehon"] .quick-row .chip.filter-btn::before { background: var(--e-stroke); opacity: .35; }
+
+/* 行程分頁的子分頁（2026-12-18）：資料夾式標籤，選中的那張和下面的內容接在一起（蓋住底線）；沒選中的退後一點、顏色淡 */
+.folder-tabs { display: flex; gap: 4px; margin: 0 0 12px; padding: 0 6px; border-bottom: 2px solid var(--line); }
+.ftab { position: relative; bottom: -2px; flex: 0 0 auto; min-height: 44px; padding: 8px 18px 7px; border: 2px solid transparent; border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--soft); color: var(--muted); font-size: 15px; font-weight: 800; cursor: pointer; }
+.ftab.on { background: var(--paper); color: var(--ink); border-color: var(--line); }
+.ftab:not(.on) { margin-top: 4px; min-height: 40px; }
+[data-style="ehon"] .folder-tabs { border-bottom: var(--e-bold); }
+[data-style="ehon"] .ftab { bottom: -3px; border-width: 3px; font-weight: 400; font-size: 16px; }
+[data-style="ehon"] .ftab.on { border-color: var(--e-stroke); background-color: var(--paper); background-image: var(--grain); }
+[data-style="ehon"] .ftab.on::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 22px; height: 4px; margin-left: -11px; border-radius: 2px; background: var(--e-yellow); }
