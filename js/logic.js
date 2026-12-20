@@ -46,6 +46,14 @@
   function openGoals(item) { return goalList(item).filter(g => !g.done && !isHotGoal(g)); }
   function isHotGoal(g) { return g.name === HOT_GOAL || /^重複提及/.test(g.name); }
   function hasHot(item) { return goalList(item).some(isHotGoal); }
+  /* 目標的大類（2026-12-21 使用者要求目標清單分「要吃的／要買的／要去的」）：
+     目標有寫 kind 就照寫的；沒寫就看地點：餐廳＝要吃的、行動有「購物」＝要買的、其他＝要去的 */
+  const GOAL_KINDS = [["eat", "要吃的"], ["buy", "要買的"], ["go", "要去的"]];
+  function goalKind(g, item) {
+    if (g && GOAL_KINDS.some(k => k[0] === g.kind)) return g.kind;
+    if (groupKind(item) === "food") return "eat";
+    return actsOf(item).includes("shop") ? "buy" : "go";
+  }
   // 期待度（2026-12-08 恢復）：只有普通／高，不計分；使用者有特別說的才是高，推薦時排前面
   // 舊的 expectation（1–5 分）是 2026-11-22 取消的那套，不拿來判斷
   function isExpectHigh(item) { return item.expect_high === true; }
@@ -426,7 +434,7 @@
   ];
 
   window.Logic = {
-    esc, norm, deriveIsFood, gmTierOf, tabelogTierOf, comboScore, goalList, openGoals, isHotGoal, hasHot, isExpectHigh, repeatScore, mentionCount, HOT_GOAL,
+    esc, norm, deriveIsFood, gmTierOf, tabelogTierOf, comboScore, goalList, openGoals, isHotGoal, hasHot, GOAL_KINDS, goalKind, isExpectHigh, repeatScore, mentionCount, HOT_GOAL,
     GROUPS, FOOD_TYPES, TRAITS, ACT_LABEL, MAIN, splitCategory, groupKind, foodType, actsOf, traitsOf, groupOf, subOf, typeRank, iconKey, GROUP_KEY, isGinkgo, isMatcha, verifyLevel, ENV, envOf, envIds,
     regionKeys, regionLabel,
     closedOn, sameDay, dateLabel, distanceM, fmtDistance, newId, mapsUrl, navUrl, travelMinutes, SUGGEST,
