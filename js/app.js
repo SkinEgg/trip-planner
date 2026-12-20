@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.18a";
+  const APP_VERSION = "2026.12.21a";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -1037,7 +1037,8 @@
     ].join("");
     // 目標：只是清單，不計分（2026-11-22）。2026-12-07 改成一排小標籤，按「＋ 新增」才出現輸入框
     const goals = L_.goalList(it);
-    const goalChips = goals.map(g => `<span class="goal goal-chip">${g.done ? `<span title="已完成">${IC("check")}</span>` : ""}<span class="goal-name">${esc(g.name)}</span><button class="goal-del" data-goal-del="${esc(g.name)}" aria-label="移除目標 ${esc(g.name)}">${IC("close")}</button></span>`).join("");
+    const kindLabel = g => ({ eat: "吃", buy: "買", go: "去" })[L_.goalKind(g, it)];
+    const goalChips = goals.map(g => `<span class="goal goal-chip">${L_.isHotGoal(g) ? "" : `<button class="goal-kind-btn" data-goal-kind="${esc(g.name)}" title="分類：點一下切換要吃的／要買的／要去的">${kindLabel(g)}</button>`}${g.done ? `<span title="已完成">${IC("check")}</span>` : ""}<span class="goal-name">${esc(g.name)}</span><button class="goal-del" data-goal-del="${esc(g.name)}" aria-label="移除目標 ${esc(g.name)}">${IC("close")}</button></span>`).join("");
     const goalOptions = [...new Set(tripItems().flatMap(x => L_.goalList(x).map(g => g.name)))].filter(n => !goals.some(g => g.name === n));
     // 「查看日期」那天的公休狀態放在「營業」那一塊（2026-12-07），上方只留必去、封存、驗證
     const badges = [
@@ -1169,6 +1170,21 @@
     if (!it) return;
     const cl = e.target.closest("[data-cls]");
     if (cl) { editClass(it, cl.dataset.cls, cl.dataset.v); return; }
+    // 目標分類：吃 → 買 → 去 → 吃（2026-12-21）
+    const gk = e.target.closest("[data-goal-kind]");
+    if (gk) {
+      const ids = L_.GOAL_KINDS.map(k => k[0]);
+      let label = "";
+      const goals = L_.goalList(it).map(g => {
+        if (g.name !== gk.dataset.goalKind) return g;
+        const kind = ids[(ids.indexOf(L_.goalKind(g, it)) + 1) % ids.length];
+        label = L_.GOAL_KINDS.find(k => k[0] === kind)[1];
+        return Object.assign({}, g, { kind });
+      });
+      window.Store.patch(id, { goals });
+      toast(`「${gk.dataset.goalKind}」改到${label}`);
+      return;
+    }
     const gd = e.target.closest("[data-goal-del]");
     if (gd) {
       // 先確認：刪掉「社群熱推」會連提到的次數一起消失（2026-12-05 UI 評估 #5）
@@ -1610,18 +1626,28 @@
     return [...groups.entries()].map(([name, rows]) => {
       rows.sort((a, b) => (!!a.g.done - !!b.g.done) || ((distOf(a.it) ?? 1e9) - (distOf(b.it) ?? 1e9)));
       const done = rows.filter(r => r.g.done).length;
-      return { name, rows, done };
+      // 大類：有一處寫了 kind 就用它，不然看第一個地點（2026-12-21）
+      const set = rows.find(r => L_.GOAL_KINDS.some(k => k[0] === r.g.kind));
+      const kind = L_.goalKind(set ? set.g : null, (set || rows[0]).it);
+      return { name, rows, done, kind };
     }).sort((a, b) => ((a.done === a.rows.length) - (b.done === b.rows.length)) || a.name.localeCompare(b.name, "zh-Hant"));
   }
   const goalGrpOpen = new Set();   // 展開中的目標（重畫後保持）
+  const goalKindShut = new Set();  // 收起來的大類（預設全部展開）
   function goalsHtml() {
     const groups = goalGroups();
     if (!groups.length) return "";
     const allDone = groups.filter(g => g.done === g.rows.length).length;
     return `<details class="panel goal-panel" ${state.goalsOpen ? "open" : ""} data-goals>
       <summary><b>${IC("target")}目標清單</b><span class="small">${groups.length} 個目標・已完成 ${allDone}</span></summary>
-      <p class="small">點目標展開地點。打勾＝完成（不影響分數）。只要在一個地方完成的目標（例如買圍巾），按「整組完成」。「社群熱推」不是要完成的事，不列在這裡：在清單排序選「社群熱推多→少」，或到推薦分頁看附近的。</p>
-      ${groups.map(gr => {
+      <p class="small">分成要吃的、要買的、要去的；點目標展開地點。打勾＝完成（不影響分數）。只要在一個地方完成的目標（例如買圍巾），按「整組完成」。分類不對，到地點詳情點目標標籤前面的小字切換。「社群熱推」不是要完成的事，不列在這裡：在清單排序選「社群熱推多→少」，或到推薦分頁看附近的。</p>
+      ${L_.GOAL_KINDS.map(([kid, klabel]) => {
+        const kg = groups.filter(g => g.kind === kid);
+        if (!kg.length) return "";
+        const kDone = kg.filter(g => g.done === g.rows.length).length;
+        return `<details class="goal-kind" data-gkind="${kid}" ${goalKindShut.has(kid) ? "" : "open"}>
+        <summary class="goal-kind-head"><b>${klabel}</b><span class="small">${kg.length} 個・已完成 ${kDone}</span></summary>
+      ${kg.map(gr => {
         const allOk = gr.done === gr.rows.length;
         const next = gr.rows.find(r => !r.g.done) || gr.rows[0];   // 已依「未完成→距離」排序，第一筆就是最近的未完成地點
         const nd = distOf(next.it);
@@ -1641,11 +1667,19 @@
         </div>`).join("")}
       </details>`;
       }).join("")}
+      </details>`;
+      }).join("")}
     </details>`;
   }
   // 目標清單的點擊（2026-11-29 起在工具分頁）；有處理就回傳 true
   function goalClick(e) {
     if (e.target.closest("[data-goals] > summary")) { state.goalsOpen = !e.target.closest("[data-goals]").open; return true; }
+    const ks = e.target.closest(".goal-kind > summary");
+    if (ks) {
+      const k = ks.parentElement.dataset.gkind;
+      if (ks.parentElement.open) goalKindShut.add(k); else goalKindShut.delete(k);
+      return true;
+    }
     const gs = !e.target.closest("[data-gall]") && e.target.closest(".goal-grp > summary");
     if (gs) {
       const name = gs.parentElement.dataset.ggrp;
