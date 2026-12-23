@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.23a";
+  const APP_VERSION = "2026.12.23b";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -57,6 +57,8 @@
   function nameOf(it) { return it.name_clean || it.name || "（未命名）"; }
   // 類型圖示：手繪線條 SVG（js/icons.js，2026-12-07 美術改版）；銀杏保留彩色圖
   const IC = (name, cls) => window.Icons.svg(name, cls);
+  // 說明文字一律條列（2026-12-23 使用者規則）。傳入的是寫死的 HTML 片段（不跳脫）
+  const tipsHtml = lines => `<ul class="tips small">${lines.filter(Boolean).map(l => `<li>${l}</li>`).join("")}</ul>`;
   function iconHtml(it) { return L_.isMatcha(it) ? IC("tea") : L_.isGinkgo(it) ? GINKGO_SVG : IC(L_.iconKey(it)); }
   // 空白狀態：小插圖＋引導文字（2026-12-07；插圖是 ChatGPT 畫的旅行小物，壓縮成 JPG）。呼叫的地方只傳固定文字（不跳脫）
   function emptyHtml(msg, extra) {
@@ -850,7 +852,7 @@
         <div class="f-row"><span>查看日期</span><button class="chip" data-f="date">${IC("calendar")}${esc(L_.dateLabel(state.date))}</button></div>
         ${dayChips}
         ${sw("hideClosed", "隱藏這天公休的地點")}
-        <div class="small">公休只依資料裡寫得明確的規則判斷；寫法模糊的標示「可能公休」，不會被隱藏。</div>
+        ${tipsHtml(["公休只依資料裡寫得明確的規則判斷。", "寫法模糊的標示「可能公休」，不會被隱藏。"])}
       </div>
       <div class="f-sec">
         ${sw("must", "只看必去")}
@@ -1299,7 +1301,7 @@
     const ym = ymd(new Date()).slice(0, 7);
     $("#tripSheet").innerHTML = `
       <div class="sheet-head"><h2>旅程</h2><button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button></div>
-      <p class="small">每個旅程有自己的清單。目標、必去、封存只算在那個旅程；地點的查證資料所有旅程共用。</p>
+      ${tipsHtml(["每個旅程有自己的清單。", "目標、必去、封存只算在那個旅程。", "地點的查證資料所有旅程共用。"])}
       <div class="trip-list">${S.trips().map(t => `<button class="trip-row ${t.id === state.trip ? "on" : ""}" data-trip="${esc(t.id)}">
           <span class="trip-name">${esc(t.name)}</span><span class="small">${c[t.id] || 0} 個地點</span></button>`).join("")}</div>
       <form class="trip-new" id="tripNewForm">
@@ -1640,13 +1642,12 @@
     const allDone = groups.filter(g => g.done === g.rows.length).length;
     return `<details class="panel goal-panel" ${state.goalsOpen ? "open" : ""} data-goals>
       <summary><b>${IC("target")}目標清單</b><span class="small">${groups.length} 個目標・已完成 ${allDone}</span></summary>
-      <ul class="goal-tips small">
-        <li>分成要吃的、要買的、要去的，點目標展開地點。</li>
-        <li>打勾＝完成，不影響分數。</li>
-        <li>只要在一個地方完成的目標（例如買圍巾），按「整組完成」。</li>
-        <li>分類不對：到地點詳情，點目標標籤前面的小字切換。</li>
-        <li>「社群熱推」不列在這裡：清單排序選「社群熱推多→少」，或到推薦分頁看附近的。</li>
-      </ul>
+      ${tipsHtml([
+        "分成要吃的、要買的、要去的，點目標展開地點。",
+        "打勾＝完成，不影響分數。",
+        "只要在一個地方完成的目標（例如買圍巾），按「整組完成」。",
+        "分類不對：到地點詳情，點目標標籤前面的小字切換。",
+        "「社群熱推」不列在這裡：清單排序選「社群熱推多→少」，或到推薦分頁看附近的。"])}
       <div class="tree-tools"><button class="link-btn" data-gx="open">全部展開</button><button class="link-btn" data-gx="close">全部收合</button></div>
       ${L_.GOAL_KINDS.map(([kid, klabel]) => {
         const kg = groups.filter(g => g.kind === kid);
@@ -1843,7 +1844,11 @@
       html += list.length ? (list[0].far ? `<p class="small">${but}3 km 內沒有${but ? "其他" : ""}符合的地點，以下是最近的：</p>` : "") + `<div class="suggest-list">${list.map(sgRowHtml).join("")}</div>`
         : `<p class="small">${but || ""}附近沒有其他符合的地點（或都公休）。</p>`;
     }
-    html += `</div><p class="small">期待度高的排前面，其他依直線距離排序（社群熱推先比被提到的次數）；已排除${dayWord()}公休、已封存的地點。「營業中／幾點開」依營業時間粗估。交通時間是粗估，以 Google Maps 為準。</p>`;
+    html += `</div>` + tipsHtml([
+      "期待度高的排前面，其他依直線距離排序（社群熱推先比被提到的次數）。",
+      `已排除${dayWord()}公休、已封存的地點。`,
+      "「營業中／幾點開」依營業時間粗估。",
+      "交通時間是粗估，以 Google Maps 為準。"]);
     return html;
   }
   function renderRec() { $("#recView").innerHTML = recHtml(); }
@@ -1956,8 +1961,8 @@
         <button class="btn" data-s="ics">${IC("calendar")}匯出到行事曆</button>
         ${core ? `<button class="btn ${remindOn() ? "must-on" : ""}" data-s="remind">${remindOn() ? IC("bell") + "提醒：開" : IC("bell-off") + "提醒：關"}</button>` : ""}
       </div>
-      <p class="small">${core ? "排程草案：可以隨時改。提醒只在 App 開著時有效；要在背景也收到提醒，請「匯出到行事曆」。"
-        : "AI 排的參考版本，可以拿來和核心行程比較。提醒和「現在」只看核心行程；車次時間是參考值，出發前要再查。"}</p>
+      ${tipsHtml(core ? ["排程草案，可以隨時改。", "提醒只在 App 開著時有效；要在背景也收到提醒，請「匯出到行事曆」。"]
+        : ["AI 排的參考版本，可以拿來和核心行程比較。", "提醒和「現在」只看核心行程。", "車次時間是參考值，出發前要再查。"])}
       ${dayTabs}
       ${days.length ? days.map(date => `
         <div class="day ${date === today ? "today" : ""}${pop ? " pop" : ""}">
@@ -2265,8 +2270,9 @@
     const open = state.toolOpen || {};
     $("#toolsView").innerHTML = `
       <div class="tools-head"><h2>${IC("toolbox")}旅遊工具清單</h2><button class="btn" data-t="add">＋ 新增工具</button></div>
-      <p class="small">旅遊會用到的 App、網站、說明和勾選清單，每個旅程都看得到（${IC("target")}目標清單只列目前旅程）。</p>
+      ${tipsHtml(["旅遊會用到的 App、網站、說明和勾選清單，每個旅程都看得到。", `${IC("target")}目標清單只列目前旅程。`])}
       ${goalsHtml()}
+      ${list.length > 1 ? `<div class="tree-tools"><span class="small tool-count">工具 ${list.length} 個</span><button class="link-btn" data-tcx="open">全部展開</button><button class="link-btn" data-tcx="close">全部收合</button></div>` : ""}
       ${list.length ? list.map(t => `<details class="panel tool-card" data-tid="${esc(t.id)}" ${open[t.id] ? "open" : ""}>
         <summary>
           <div class="tool-title">${esc(t.title || "（未命名）")}</div>
@@ -2377,6 +2383,14 @@
       });
       return;
     }
+    // 工具卡片全部展開／收合（2026-12-23）
+    const tcx = e.target.closest("[data-tcx]");
+    if (tcx) {
+      const o = tcx.dataset.tcx === "open", next = {};
+      $("#toolsView").querySelectorAll("details.tool-card").forEach(d => { d.open = o; next[d.dataset.tid] = o; });
+      state.toolOpen = Object.assign({}, state.toolOpen, next);
+      return;
+    }
     const sum = e.target.closest(".tool-card > summary");
     if (sum && !e.target.closest("a")) {
       const id = sum.parentElement.dataset.tid;
@@ -2482,7 +2496,7 @@
       <div class="panel">
         <h3>資料同步</h3>
         ${S.mode === "local"
-          ? `<p>${IC("device")}<b>本機模式</b>：資料只存在這個瀏覽器。</p><p class="small">接上雲端（Supabase）後，手機、電腦和 Claude 會使用同一份資料。設定方式見專案裡的 README。</p>`
+          ? `<p>${IC("device")}<b>本機模式</b>：資料只存在這個瀏覽器。</p>${tipsHtml(["接上雲端（Supabase）後，手機、電腦和 Claude 會使用同一份資料。", "設定方式見專案裡的 README。"])}`
           : `<p>${esc(S.status.text)}</p>${S.user ? `<p class="small">登入帳號：${esc(S.user.email || "")}</p>
              <div class="btn-col"><button class="btn" data-m="refresh">${IC("sync")}重新同步</button><button class="btn" data-m="logout">登出</button></div>` : ""}`}
       </div>

@@ -114,6 +114,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 ## 給 Claude（接手的對話）
 
 - 改版：直接改這個資料夾的檔案，用 `tools/serve.ps1` 在本機測試。依交接區規則，要確認地圖底圖有顯示，並用手機寬度（375px）檢查。
+- 介面規則（2026-12-23 使用者決定）：說明文字一律條列（用 `tipsHtml([...])`，產生 `ul.tips`）；有折疊的清單一律要有「全部展開／全部收合」（放在 `.tree-tools` 列，例：目標清單 `data-gx`、工具卡片 `data-tcx`、工具樹狀內容 `data-tx`、清單分頁區域 `data-expand`）。
 - 雲端資料（2026-10-19 起分三個表）：
   - `public.pois`：地點資料庫，所有旅程共用。欄位 `id`、`data`（jsonb，內容依 schema.json）、`version`（每次更新自動 +1）；`trip` 只記錄最早加入的旅程。
   - `public.trips`：旅程，`id`、`name`（例：2026/11 東京）、`dest`、`ym`、`center`、`zoom`、`start_date`、`end_date`、`base`（住宿據點：name、address、coord、maps_url、checkin、checkout）。
