@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.21a";
+  const APP_VERSION = "2026.12.23a";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -1640,7 +1640,14 @@
     const allDone = groups.filter(g => g.done === g.rows.length).length;
     return `<details class="panel goal-panel" ${state.goalsOpen ? "open" : ""} data-goals>
       <summary><b>${IC("target")}目標清單</b><span class="small">${groups.length} 個目標・已完成 ${allDone}</span></summary>
-      <p class="small">分成要吃的、要買的、要去的；點目標展開地點。打勾＝完成（不影響分數）。只要在一個地方完成的目標（例如買圍巾），按「整組完成」。分類不對，到地點詳情點目標標籤前面的小字切換。「社群熱推」不是要完成的事，不列在這裡：在清單排序選「社群熱推多→少」，或到推薦分頁看附近的。</p>
+      <ul class="goal-tips small">
+        <li>分成要吃的、要買的、要去的，點目標展開地點。</li>
+        <li>打勾＝完成，不影響分數。</li>
+        <li>只要在一個地方完成的目標（例如買圍巾），按「整組完成」。</li>
+        <li>分類不對：到地點詳情，點目標標籤前面的小字切換。</li>
+        <li>「社群熱推」不列在這裡：清單排序選「社群熱推多→少」，或到推薦分頁看附近的。</li>
+      </ul>
+      <div class="tree-tools"><button class="link-btn" data-gx="open">全部展開</button><button class="link-btn" data-gx="close">全部收合</button></div>
       ${L_.GOAL_KINDS.map(([kid, klabel]) => {
         const kg = groups.filter(g => g.kind === kid);
         if (!kg.length) return "";
@@ -1674,6 +1681,17 @@
   // 目標清單的點擊（2026-11-29 起在工具分頁）；有處理就回傳 true
   function goalClick(e) {
     if (e.target.closest("[data-goals] > summary")) { state.goalsOpen = !e.target.closest("[data-goals]").open; return true; }
+    // 全部展開／全部收合：大類和每個目標一起（2026-12-23）
+    const gx = e.target.closest("[data-gx]");
+    if (gx) {
+      const open = gx.dataset.gx === "open";
+      gx.closest("[data-goals]").querySelectorAll("details.goal-kind, details.goal-grp").forEach(d => {
+        d.open = open;
+        if (d.dataset.gkind) { if (open) goalKindShut.delete(d.dataset.gkind); else goalKindShut.add(d.dataset.gkind); }
+        else if (open) goalGrpOpen.add(d.dataset.ggrp); else goalGrpOpen.delete(d.dataset.ggrp);
+      });
+      return true;
+    }
     const ks = e.target.closest(".goal-kind > summary");
     if (ks) {
       const k = ks.parentElement.dataset.gkind;
