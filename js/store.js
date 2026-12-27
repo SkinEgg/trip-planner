@@ -512,6 +512,28 @@
       if (error || !data) { console.warn(error); return null; }
       photoCache.set(path, { url: data.signedUrl, exp: Date.now() + 5.5 * 3600 * 1000 });
       return data.signedUrl;
+    },
+    /* 自己上傳照片（2026-12-27）。要連線且已登入；本機模式只給測試用，照片直接存在這台瀏覽器 */
+    canUpload() { return status.mode === "local" || !!(client && user && navigator.onLine); },
+    async uploadPhoto(id, blob) {
+      const base = { role: "rep", source: "user", credit: "自己上傳", checked: new Date().toLocaleDateString("sv-SE") };
+      if (status.mode === "local") {
+        const url = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => fail(r.error); r.readAsDataURL(blob); });
+        return Object.assign({ url }, base);
+      }
+      const path = id + "_user_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + ".jpg";
+      const { error } = await client.storage.from("photos").upload(path, blob, { contentType: "image/jpeg", upsert: false });
+      if (error) throw error;
+      return Object.assign({ storage: path }, base);
+    },
+    /* 改地點的圖片清單。直接改地點資料庫（不看目前旅程），上傳途中切換旅程也不會漏存 */
+    editPhotos(id, change) {
+      const p = places.get(id); if (!p) return;
+      const seed = (window.SEED_PHOTOS && window.SEED_PHOTOS[id]) || [];
+      const photos = change((Array.isArray(p.photos) ? p.photos : seed).slice());
+      p.photos = photos;
+      if (status.mode !== "local") queue("p:" + id, { kind: "place", id, trip: curTrip, fields: { photos } });
+      commit();
     }
   };
   window.Store = Store;
