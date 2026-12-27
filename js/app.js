@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.25a";
+  const APP_VERSION = "2026.12.27a";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -792,9 +792,70 @@
     if (!keepHistory && history.state && history.state.ov) history.back();
   }
   function closeOverlay() { if (history.state && history.state.ov) history.back(); else hideOverlays(true); }
-  window.addEventListener("popstate", () => { if (overlay) hideOverlays(true); });
+  window.addEventListener("popstate", () => { if (hidePhotoViewer()) return; if (overlay) hideOverlays(true); });
   OVERLAYS.forEach(n => $("#" + n + "Backdrop").addEventListener("click", closeOverlay));
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && overlay) closeOverlay(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && (overlay || !photoViewer.hidden)) closeOverlay(); });
+
+  /* ---------------- 照片：放大看、自己上傳（2026-12-27） ---------------- */
+  // 放大看：多推一層瀏覽紀錄，按返回鍵只關照片，詳情還在
+  const photoViewer = document.createElement("div");
+  photoViewer.className = "photo-viewer"; photoViewer.hidden = true;
+  photoViewer.setAttribute("role", "dialog"); photoViewer.setAttribute("aria-modal", "true"); photoViewer.setAttribute("aria-label", "照片");
+  document.body.appendChild(photoViewer);
+  photoViewer.addEventListener("click", () => closeOverlay());
+  function showPhotoViewer(src, alt) {
+    photoViewer.innerHTML = `<button class="icon-btn" aria-label="關閉照片">${IC("close")}</button><img src="${esc(src)}" alt="${esc(alt)}">`;
+    photoViewer.hidden = false;
+    history.pushState({ ov: 1 }, "");
+    photoViewer.querySelector("button").focus();
+  }
+  function hidePhotoViewer() {
+    if (photoViewer.hidden) return false;
+    photoViewer.hidden = true; photoViewer.innerHTML = "";
+    return true;
+  }
+  // 選檔欄位放在詳情外面：選照片時詳情可能因為同步而重畫
+  const photoInput = document.createElement("input");
+  photoInput.type = "file"; photoInput.accept = "image/*"; photoInput.multiple = true; photoInput.hidden = true; photoInput.id = "photoInput";
+  document.body.appendChild(photoInput);
+  let photoTarget = null, photoBusy = null, photoToEnd = false;   // photoBusy：{ id, n, total }
+  // 縮到長邊 1600、轉成 JPG；重畫一次也會去掉照片裡的拍攝地點
+  function shrinkPhoto(file) {
+    return new Promise((ok, fail) => {
+      const src = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        const g = c.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(src);
+        c.toBlob(b => b ? ok(b) : fail(new Error("轉檔失敗")), "image/jpeg", .82);
+      };
+      img.onerror = () => { URL.revokeObjectURL(src); fail(new Error("無法讀取圖片")); };
+      img.src = src;
+    });
+  }
+  photoInput.addEventListener("change", async () => {
+    const files = [...photoInput.files], id = photoTarget;
+    photoInput.value = "";
+    if (!files.length || !id || photoBusy) return;
+    let done = 0;
+    for (const [i, f] of files.entries()) {
+      photoBusy = { id, n: i + 1, total: files.length };
+      if (state.detail === id) renderDetail();
+      try {
+        const photo = await window.Store.uploadPhoto(id, await shrinkPhoto(f));
+        window.Store.editPhotos(id, list => list.concat([photo]));
+        done++;
+      } catch (e) { console.warn(e); }
+    }
+    photoBusy = null;
+    if (state.detail === id) { photoToEnd = done > 0; renderDetail(); photoToEnd = false; }
+    const bad = files.length - done;
+    toast(!bad ? `已新增 ${done} 張照片` : `${done ? `已新增 ${done} 張，` : ""}${bad} 張沒有成功（檔案讀不到或網路中斷）`);
+  });
 
   /* ---------------- 篩選 ---------------- */
   function filterHtml(inSheet) {
@@ -1015,6 +1076,8 @@
     // 正在編輯欄位時不要重畫（避免打字到一半被雲端更新打斷）
     if (sh.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
     const st = sh.scrollTop;
+    // 照片列滑到哪裡也要記住；剛新增照片時（photoToEnd）改捲到最後一張
+    const oldStrip = sh.querySelector(".photos"), stripX = oldStrip && sh.dataset.pid === it.id ? oldStrip.scrollLeft : 0;
     // 同一個地點重畫時保留展開狀態；換成另一個地點就全部收起來
     const openState = sh.dataset.pid === it.id ? [...sh.querySelectorAll("details")].map(d => d.open) : [];
     sh.dataset.pid = it.id;
@@ -1058,12 +1121,15 @@
     // 圖片：網址型直接從來源網站讀取（不複製檔案）；storage 型是使用者提供、放在 Supabase 私人空間的圖，
     // 登入後才取得臨時網址。讀不到就整張隱藏
     const photos = (Array.isArray(it.photos) ? it.photos : []).filter(p => p && (p.url || p.storage));
-    const photoHtml = photos.length ? `<div class="photos">${photos.map(p => `
+    const busy = photoBusy && photoBusy.id === it.id;
+    const photoHtml = (photos.length ? `<div class="photos">${photos.map(p => `
       <figure class="photo">
-        <img ${p.url ? `src="${esc(p.url)}"` : `data-storage="${esc(p.storage)}"`} alt="${esc(nameOf(it))}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('figure').remove()">
-        <figcaption><span class="ph-role">${p.role === "ext" ? "外觀" : "代表"}</span>
+        <button class="photo-open" data-act="photo-view" aria-label="放大看照片"><img ${p.url ? `src="${esc(p.url)}"` : `data-storage="${esc(p.storage)}"`} alt="${esc(nameOf(it))}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('figure').remove()"></button>
+        ${p.source === "user" && !p.page ? `<button class="photo-del" data-act="photo-del" data-key="${esc(p.storage || p.url)}" aria-label="移除這張照片">${IC("close")}</button>` : ""}
+        <figcaption><span class="ph-role">${p.source === "user" ? "我的照片" : p.role === "ext" ? "外觀" : "代表"}</span>
           ${p.page ? `<a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(p.credit || "來源")}</a>` : esc(p.credit || "")}${p.license ? " · " + esc(p.license) : ""}</figcaption>
-      </figure>`).join("")}</div>` : "";
+      </figure>`).join("")}</div>` : "")
+      + `<button class="photo-add" data-act="photo-add"${busy ? " disabled" : ""}>${IC("camera")}${busy ? `上傳中 ${photoBusy.n}／${photoBusy.total}…` : "新增照片"}</button>`;
     // Google Maps 店家詳細資料（評論、照片、營業時間）：有查證時存的地點連結就用它，沒有就用名稱＋地址搜尋
     const placeUrl = it.maps_url || L_.mapsUrl(it);
     /* 分類（2026-12-07 改版）：大類「景點／餐廳」；餐廳選一個業態；景點的行動、性質可以複選；室內／戶外所有地點都能改。
@@ -1159,6 +1225,8 @@
       </div>`;
     sh.querySelectorAll("details").forEach((d, i) => { if (openState[i]) d.open = true; });
     sh.scrollTop = st;
+    const strip = sh.querySelector(".photos");
+    if (strip) strip.scrollLeft = photoToEnd ? strip.scrollWidth : stripX;
     // 私人空間的圖：向 Supabase 取臨時網址後再顯示；取不到（未登入、本機模式）就隱藏
     sh.querySelectorAll("img[data-storage]").forEach(img => {
       window.Store.photoUrl(img.dataset.storage).then(u => {
@@ -1209,6 +1277,18 @@
       const rest = L_.goalList(it).filter(g => !L_.isHotGoal(g));
       window.Store.patch(id, { goals: rest.concat([{ name: L_.HOT_GOAL, n }]) });
       toast(`社群熱推記為 ${n} 次`);
+      return;
+    }
+    if (a.dataset.act === "photo-view") { const im = a.querySelector("img"); if (im && im.currentSrc) showPhotoViewer(im.currentSrc, nameOf(it)); return; }
+    if (a.dataset.act === "photo-add") {
+      if (!window.Store.canUpload()) { toast("要連上網路並登入，才能新增照片"); return; }
+      photoTarget = id; photoInput.click();
+      return;
+    }
+    if (a.dataset.act === "photo-del") {
+      if (!confirm("移除這張照片？")) return;
+      window.Store.editPhotos(id, list => list.filter(p => (p.storage || p.url) !== a.dataset.key));
+      toast("已移除照片");
       return;
     }
     if (a.dataset.act === "must") window.Store.patch(id, { must_go: !it.must_go });
