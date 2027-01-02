@@ -9,7 +9,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  const APP_VERSION = "2026.12.27a";
+  const APP_VERSION = "2027.01.02a";
 
   const GINKGO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5V13" stroke="#8a6508" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5C7 13.5 2.6 10 2.6 5.8 5.2 3.3 8.6 2.7 11.2 3.6L12 7.4l.8-3.8c2.6-.9 6-.3 8.6 2.2 0 4.2-4.4 7.7-9.4 7.7Z" fill="#f2c230" stroke="#b8860b" stroke-width="1"/><path d="M12 13V8.2M12 13 8 6.5M12 13l4-6.5" stroke="#d49a12" stroke-width=".7" fill="none"/></svg>';
 
@@ -57,6 +57,15 @@
   function nameOf(it) { return it.name_clean || it.name || "（未命名）"; }
   // 類型圖示：手繪線條 SVG（js/icons.js，2026-12-07 美術改版）；銀杏保留彩色圖
   const IC = (name, cls) => window.Icons.svg(name, cls);
+  /* 圖示風格統一（2027-01-02 使用者規則）：畫面上不放系統 emoji，一律用 js/icons.js 的線條圖示。
+     資料文字裡的 emoji（行程標題的 ✈️、☔，工具的 ⭐、⚠️）顯示時換成對應的圖示；資料本身不改，匯出的檔案照舊。
+     新的 emoji 要先在這裡加對應，沒有合適的圖示就先到 js/icons.js 畫一個 */
+  const EMOJI_IC = { "✈": "plane", "🛫": "plane", "🛬": "plane", "🚃": "station", "🚆": "station", "🚄": "station", "🚅": "station", "🚉": "station", "🚌": "bus", "⛴": "boat",
+    "☔": "umbrella", "☂": "umbrella", "🌂": "umbrella", "⚠": "warning", "🎁": "gift", "⭐": "star fill", "★": "star fill", "✨": "sparkle", "🎯": "target", "🏠": "home", "🏨": "home",
+    "📍": "pin", "📅": "calendar", "🍵": "tea", "☕": "coffee", "🍜": "ramen", "✅": "verified", "🟢": "verified", "🟡": "partial", "🔴": "unverified" };
+  const EMOJI_RE = new RegExp("(" + Object.keys(EMOJI_IC).join("|") + ")\\uFE0F? ?", "gu");
+  const emojiIc = html => html.replace(EMOJI_RE, (m, k) => { const [n, c] = EMOJI_IC[k].split(" "); return IC(n, c ? c + " em" : "em"); });
+  const escIc = text => emojiIc(esc(text || ""));
   // 說明文字一律條列（2026-12-23 使用者規則）。傳入的是寫死的 HTML 片段（不跳脫）
   const tipsHtml = lines => `<ul class="tips small">${lines.filter(Boolean).map(l => `<li>${l}</li>`).join("")}</ul>`;
   function iconHtml(it) { return L_.isMatcha(it) ? IC("tea") : L_.isGinkgo(it) ? GINKGO_SVG : IC(L_.iconKey(it)); }
@@ -70,6 +79,8 @@
   const NAV_KEY = { map: "map", list: "list", schedule: "calendar", rec: "sparkle", tools: "toolbox", more: "more" };
   // 右上角同步狀態的開頭符號（Store 的狀態文字是「💾 本機模式」這種格式）
   const SYNC_KEY = { "💾": "device", "⏳": "sync", "📴": "cloud-off", "🔒": "lock", "⚠️": "warning", "☁️": "cloud" };
+  // 地圖的定位按鈕
+  { const lb = document.querySelector("#locateBtn"); if (lb) lb.innerHTML = IC("locate"); }
   // 上方日期按鈕
   { const db = document.querySelector("#dateBtn .db-ic"); if (db) db.innerHTML = IC("calendar"); }
   document.querySelectorAll(".bottom-nav [data-tab]").forEach(b => { const s = b.querySelector("span"); if (s && NAV_KEY[b.dataset.tab]) s.innerHTML = IC(NAV_KEY[b.dataset.tab]); });
@@ -260,7 +271,7 @@
     // 窄螢幕只顯示圖示（2026-12-05 UI 評估 #23）：「💾 本機模式」拆成圖示＋文字，完整文字放 title
     const st = window.Store.status.text || "", sp = st.indexOf(" ");
     $("#syncPill").innerHTML = sp > 0 ? `<span class="sp-ic">${SYNC_KEY[st.slice(0, sp)] ? IC(SYNC_KEY[st.slice(0, sp)]) : esc(st.slice(0, sp))}</span><span class="sp-tx"> ${esc(st.slice(sp + 1))}</span>` : esc(st);
-    $("#syncPill").title = st;
+    $("#syncPill").title = sp > 0 && SYNC_KEY[st.slice(0, sp)] ? st.slice(sp + 1) : st;
     const groupsPresent = new Set(tripItems().flatMap(L_.actsOf));
     const n = activeFilterCount();
     // 快篩可以左右滑；「篩選」放在滑動區外面，不會蓋住最後一個快篩（2026-12-05 UI 評估 #7）
@@ -553,7 +564,7 @@
         <div><span class="pin pin-good lg-pin">8</span><span class="pin pin-mid lg-pin">7.6</span><span class="pin pin-low lg-pin">7</span> 餐廳＝餐飲分數；綠＝目前列出的餐廳前 1/3、黃＝中間、灰＝後 1/3</div>
         <div><span class="pin sq pin-low lg-pin">${IC("shrine")}</span> 其他地點（圖示＝類型）</div>
         <div><span class="pin cluster lg-pin">5</span> 這附近有 5 個地點，點一下放大</div>
-        <div>半透明＝「查看日期」那天公休；★＝必去；${IC("home")}＝住宿</div>
+        <div>半透明＝「查看日期」那天公休；${IC("star", "fill")}＝必去；${IC("home")}＝住宿</div>
       </div>`;
     L.DomEvent.disableClickPropagation(lg);
     lg.querySelector("button").addEventListener("click", () => {
@@ -566,7 +577,7 @@
     const sel = it.id === state.sel ? " sel" : "";
     const c = closedInfo(it);
     const dim = c && c.dim ? " dim" : "";
-    const must = it.must_go ? '<span class="must">★</span>' : "";
+    const must = it.must_go ? `<span class="must">${IC("star", "fill")}</span>` : "";
     // 圖示：餐廳＝數字是餐飲分數、顏色依餐飲分數排名；其他地點沒有分數，用類型圖示、灰色
     const s = it.is_food ? foodInfo(it, ranks) : { num: "—", tier: "low" };
     const num = s.num === "—" ? "?" : s.num;
@@ -601,11 +612,11 @@
     singles.forEach(it => {
       const big = L_.isMatcha(it);
       const icon = L.divIcon({ html: pinHtml(it, ranks), className: "", iconSize: big ? [36, 36] : [28, 28], iconAnchor: big ? [18, 18] : [14, 14] });
-      const mk = L.marker(it.coord, { icon, title: (big ? "🍵 " : "") + nameOf(it), zIndexOffset: it.id === state.sel ? 1000 : (it.must_go ? 500 : big ? 400 : 0), keyboard: false }).addTo(markerLayer);
+      const mk = L.marker(it.coord, { icon, title: nameOf(it), zIndexOffset: it.id === state.sel ? 1000 : (it.must_go ? 500 : big ? 400 : 0), keyboard: false }).addTo(markerLayer);
       mk.on("click", ev => { L.DomEvent.stopPropagation(ev); if (state.sel === it.id) clearSel(); else selectOnMap(it.id); });
     });
     clusters.filter(g => g.items.length > 1).forEach(g => {
-      const n = g.items.length, must = g.items.some(it => it.must_go) ? '<span class="must">★</span>' : "";
+      const n = g.items.length, must = g.items.some(it => it.must_go) ? `<span class="must">${IC("star", "fill")}</span>` : "";
       const at = map.unproject(g.p, zoom);
       const icon = L.divIcon({ html: `<div class="pin cluster">${n}${must}</div>`, className: "", iconSize: [34, 34], iconAnchor: [17, 17] });
       const mk = L.marker(at, { icon, title: `${n} 個地點：${g.items.slice(0, 4).map(nameOf).join("、")}${n > 4 ? "…" : ""}`, zIndexOffset: 300, keyboard: false }).addTo(markerLayer);
@@ -945,9 +956,9 @@
         </select></div>
         <div class="f-row"><span>驗證等級</span><select data-sel="verify">
           <option value="">不限</option>
-          <option value="ok" ${f.verify === "ok" ? "selected" : ""}>✅ 已驗證</option>
-          <option value="partial" ${f.verify === "partial" ? "selected" : ""}>🟡 部分驗證</option>
-          <option value="warn" ${f.verify === "warn" ? "selected" : ""}>🔴 未驗證／有疑慮</option>
+          <option value="ok" ${f.verify === "ok" ? "selected" : ""}>已驗證</option>
+          <option value="partial" ${f.verify === "partial" ? "selected" : ""}>部分驗證</option>
+          <option value="warn" ${f.verify === "warn" ? "selected" : ""}>未驗證／有疑慮</option>
         </select></div>
       </div>
       <details class="more" ${f.tags.length ? "open" : ""}><summary>標籤${f.tags.length ? `（已選 ${f.tags.length}）` : ""}</summary>
@@ -1027,8 +1038,8 @@
       if (m) { lead = `<b class="hl-lead">${esc(m[1])}</b>：`; s = s.slice(m[0].length); }
     }
     return lead + s.split(/(（[^（）]*）|\([^()]*\))/).map((p, i) => {
-      if (i % 2) return `<span class="paren">${esc(p)}</span>`;
-      const h = esc(p);
+      if (i % 2) return `<span class="paren">${escIc(p)}</span>`;
+      const h = escIc(p);
       return opt && opt.times ? h.replace(TIME_RANGE, t => `<b class="tm">${t}</b>`) : h;
     }).join("");
   }
@@ -1174,7 +1185,7 @@
         ${highlightsHtml(it.highlights)}
       </div>` : ""}
       ${it.cautions || it.user_notes ? `<div class="d-block">
-        ${it.cautions ? `<div class="note-box caution"><b>${IC("warning")}注意事項</b>${esc(it.cautions)}</div>` : ""}
+        ${it.cautions ? `<div class="note-box caution"><b>${IC("warning")}注意事項</b>${escIc(it.cautions)}</div>` : ""}
         ${it.user_notes ? `<div class="note-box mine"><b>${IC("note")}我的備註</b>${esc(it.user_notes)}</div>` : ""}
       </div>` : ""}
       <div class="d-block d-goals">
@@ -1192,10 +1203,10 @@
       </div>
       <details class="more"><summary>查證筆記與來源</summary>
         <div class="small">
-          ${it.notes ? `<p>${IC("search")}${esc(it.notes)}</p>` : ""}
-          ${it.gm_note ? `<p>Google：${esc(it.gm_note)}</p>` : ""}
-          ${it.tabelog_note ? `<p>Tabelog：${esc(it.tabelog_note)}</p>` : ""}
-          ${it.verify ? `<p>驗證：${esc(it.verify)}</p>` : ""}
+          ${it.notes ? `<p>${IC("search")}${escIc(it.notes)}</p>` : ""}
+          ${it.gm_note ? `<p>Google：${escIc(it.gm_note)}</p>` : ""}
+          ${it.tabelog_note ? `<p>Tabelog：${escIc(it.tabelog_note)}</p>` : ""}
+          ${it.verify ? `<p>驗證：${escIc(it.verify)}</p>` : ""}
           ${it.status ? `<p>狀態：${esc(it.status)}</p>` : ""}
           ${it.confidence ? `<p>可信度：${esc(it.confidence)}</p>` : ""}
           ${it.source ? `<p>資料來源：${esc(it.source)}</p>` : ""}
@@ -1488,6 +1499,14 @@
   let schedPlan = LS.get("tripapp.schedPlan", "core") === "suggest" ? "suggest" : "core";
   const planOf = s => s.plan === "suggest" ? "suggest" : "core";
   const planSched = (plan = schedPlan) => plan === "all" ? window.Store.schedule() : window.Store.schedule().filter(s => planOf(s) === plan);
+  /* 建議行程的重點標註（2027-01-02 使用者）：期待度高，或屬於核心行程的項目，名稱用粗體＋圖示。
+     屬於核心行程：data.core 寫著對應的核心行程項目 id（AI 對照填的），或兩邊連到同一個地點 */
+  const coreOf = s => planSched("core").find(c => c.id === s.core || (s.poi_id && c.poi_id === s.poi_id)) || null;
+  function keyMarks(s) {
+    if (planOf(s) !== "suggest" || s.pin) return [];
+    const p = schedPlace(s);
+    return [coreOf(s) && ["flag", "核心行程"], p && L_.isExpectHigh(p) && ["sparkle", "期待度高"]].filter(Boolean);
+  }
   function dayLabel(s) {
     const [y, m, d] = s.split("-").map(Number);
     return `${m}/${d}（${"日一二三四五六"[new Date(y, m - 1, d).getDay()]}）`;
@@ -1650,7 +1669,7 @@
     const travelTxt = nx.travel != null ? `估計交通 ${nx.travel} 分（從${nx.fromLabel}）` : "交通時間未知，先抓 30 分";
     bar.hidden = false;
     bar.classList.toggle("urgent", urgent);
-    bar.innerHTML = `<b>${IC("alarm")}${esc(nx.item.start)} ${esc(schedName(nx.item))}</b><span>${urgent ? "該出發了！" : `建議 ${hm(nx.leaveAt)} 出發（還有 ${durText(now, nx.leaveAt)}）`}・${esc(travelTxt)}</span>`;
+    bar.innerHTML = `<b>${IC("alarm")}${esc(nx.item.start)} ${escIc(schedName(nx.item))}</b><span>${urgent ? "該出發了！" : `建議 ${hm(nx.leaveAt)} 出發（還有 ${durText(now, nx.leaveAt)}）`}・${esc(travelTxt)}</span>`;
     if (urgent && remindOn()) notifyOnce(nx);
   }
   function notifyOnce(nx) {
@@ -1682,10 +1701,10 @@
     const now = new Date(), cur = currentPlan(now), nx = nextPlan(now);
     const free = !cur && (!nx || nx.leaveAt - now > FREE_GAP * 60000);
     let html = "";
-    if (cur) html += `<p>${IC("pin")}<b>現在：${esc(schedName(cur))}</b>${cur.end ? `（到 ${esc(cur.end)}）` : ""}</p>`;
+    if (cur) html += `<p>${IC("pin")}<b>現在：${escIc(schedName(cur))}</b>${cur.end ? `（到 ${esc(cur.end)}）` : ""}</p>`;
     if (nx) {
       const p = nx.place;
-      html += `<p>${IC("next")}下一個：<b>${esc(nx.item.start)} ${esc(schedName(nx.item))}</b>　建議 <b>${whenHm(nx.leaveAt)}</b> 出發
+      html += `<p>${IC("next")}下一個：<b>${esc(nx.item.start)} ${escIc(schedName(nx.item))}</b>　建議 <b>${whenHm(nx.leaveAt)}</b> 出發
         <span class="small">（${nx.travel != null ? `估計交通 ${nx.travel} 分，從${esc(nx.fromLabel)}` : "交通時間未知，先抓 30 分"}）</span>
         ${p ? `<a class="link-btn" href="${esc(L_.navUrl(p))}" target="_blank" rel="noopener">${IC("nav")}導航</a>` : ""}</p>`;
     }
@@ -1789,7 +1808,7 @@
     if (gd) {
       const row = gd.closest("[data-id]"), it = getItem(row.dataset.id);
       const g = it && L_.goalList(it).find(x => x.name === gd.dataset.gdone);
-      if (g) { setGoalDone(it.id, g.name, !g.done); toast(g.done ? "已取消完成" : "🎯 完成：" + g.name); }
+      if (g) { setGoalDone(it.id, g.name, !g.done); toast(g.done ? "已取消完成" : "完成：" + g.name); }
       return true;
     }
     const ga = e.target.closest("[data-gall]");
@@ -1799,7 +1818,7 @@
       const done = gr.done !== gr.rows.length;
       if (done && !confirm(`把「${gr.name}」的 ${gr.rows.length} 處都標成完成？`)) return true;
       gr.rows.forEach(r => setGoalDone(r.it.id, gr.name, done));
-      toast(done ? "🎯 整組完成：" + gr.name : "已取消完成：" + gr.name);
+      toast(done ? "整組完成：" + gr.name : "已取消完成：" + gr.name);
       return true;
     }
     const gi = e.target.closest(".goal-item"); if (gi) { openDetail(gi.dataset.id); return true; }
@@ -1814,7 +1833,7 @@
     window.Store.patch(id, { goals });
   }
 
-  /* ---------------- ✨ 推薦（獨立分頁） ----------------
+  /* ---------------- 推薦（獨立分頁） ----------------
      有還沒完成目標的地點：人在附近（直線 3 km 內）就自動列出、放最上面。
      其他地點：選「想做什麼」才列出。都只找這個旅程清單裡、沒封存、今天有開的地點。 */
   let recLocErr = false;
@@ -1828,11 +1847,11 @@
   function recCenters() {
     const out = [];
     const base = tripBase();
-    if (base && Array.isArray(base.coord)) out.push({ key: "base", label: "🏠 住宿：" + base.name, coord: base.coord });
+    if (base && Array.isArray(base.coord)) out.push({ key: "base", label: "住宿：" + base.name, coord: base.coord });
     const st = new Map();
     tripItems().filter(it => !it.archived && Array.isArray(it.coord)).forEach(it => {
       const k = L_.regionKeys(it).station;
-      if (!st.has(k)) st.set(k, { key: "st:" + k, label: "🚉 " + L_.regionLabel(it), pts: [] });
+      if (!st.has(k)) st.set(k, { key: "st:" + k, label: L_.regionLabel(it), pts: [] });
       st.get(k).pts.push(it.coord);
     });
     [...st.values()].sort((a, b) => b.pts.length - a.pts.length).forEach(s => out.push({
@@ -1893,15 +1912,15 @@
   function recHtml() {
     const now = new Date(), cur = currentPlan(now), nx = nextPlan(now);
     let head = "";
-    if (cur) head += `<p>${IC("pin")}現在：<b>${esc(schedName(cur))}</b>${cur.end ? `（到 ${esc(cur.end)}）` : ""}</p>`;
-    if (nx && nx.leaveAt - now < 12 * 3600000) head += `<p>${IC("next")}下一個：<b>${esc(nx.item.start)} ${esc(schedName(nx.item))}</b>，建議 <b>${whenHm(nx.leaveAt)}</b> 出發（還有 ${durText(now, nx.leaveAt)}）</p>`;
+    if (cur) head += `<p>${IC("pin")}現在：<b>${escIc(schedName(cur))}</b>${cur.end ? `（到 ${esc(cur.end)}）` : ""}</p>`;
+    if (nx && nx.leaveAt - now < 12 * 3600000) head += `<p>${IC("next")}下一個：<b>${esc(nx.item.start)} ${escIc(schedName(nx.item))}</b>，建議 <b>${whenHm(nx.leaveAt)}</b> 出發（還有 ${durText(now, nx.leaveAt)}）</p>`;
     const centers = recCenters();
     if (recCenter !== "me" && !centers.some(c => c.key === recCenter)) recCenter = "me";
     const loc = recCenter !== "me" ? "" : state.me ? `${IC("pin")}依目前位置（${hm(new Date(lastFix))} 更新）`
       : recLocErr ? IC("warning") + "拿不到位置（請在瀏覽器允許定位），可以改從下面選一個地方當中心" : "取得位置中…";
     head += `<div class="rec-center"><label for="recCenterSel">以哪裡為中心</label>
       <select id="recCenterSel" data-center>
-        <option value="me" ${recCenter === "me" ? "selected" : ""}>📍 我目前的位置</option>
+        <option value="me" ${recCenter === "me" ? "selected" : ""}>我目前的位置</option>
         ${centers.map(c => `<option value="${esc(c.key)}" ${recCenter === c.key ? "selected" : ""}>${esc(c.label)}</option>`).join("")}
       </select></div>`;
     if (loc) head += `<p class="small">${loc} <button class="link-btn" data-relocate>更新位置</button></p>`;
@@ -2042,19 +2061,19 @@
         ${core ? `<button class="btn ${remindOn() ? "must-on" : ""}" data-s="remind">${remindOn() ? IC("bell") + "提醒：開" : IC("bell-off") + "提醒：關"}</button>` : ""}
       </div>
       ${tipsHtml(core ? ["排程草案，可以隨時改。", "提醒只在 App 開著時有效；要在背景也收到提醒，請「匯出到行事曆」。"]
-        : ["AI 排的參考版本，可以拿來和核心行程比較。", "提醒和「現在」只看核心行程。", "車次時間是參考值，出發前要再查。"])}
+        : ["AI 排的參考版本，可以拿來和核心行程比較。", `粗體＋圖示是重點：${IC("flag")}＝核心行程裡的項目，${IC("sparkle")}＝期待度高。`, "提醒和「現在」只看核心行程。", "車次時間是參考值，出發前要再查。"])}
       ${dayTabs}
       ${days.length ? days.map(date => `
-        <div class="day ${date === today ? "today" : ""}${pop ? " pop" : ""}">
+        <div class="day ${core ? "" : "plan-suggest "}${date === today ? "today" : ""}${pop ? " pop" : ""}">
           <div class="day-head">${dayLabel(date)}${date === today ? '<span class="badge b-must">今天</span>' : ""}</div>
           ${daySorted(date).filter(s => s.pin).map(s => `<div class="sched-row sched-pin" data-sid="${esc(s.id)}" tabindex="0" role="button">
               <div class="sched-time">${IC("pin-top")}</div>
-              <div class="card-main"><div class="card-name">${esc(s.title || s.url || "（置頂）")}</div>
+              <div class="card-main"><div class="card-name">${escIc(s.title || s.url || "（置頂）")}</div>
                 ${schedSumHtml(s)}</div>
               ${s.url ? `<a class="go-btn" href="${esc(s.url)}" target="_blank" rel="noopener" title="打開連結" data-go>${IC("external")}</a>` : ""}
             </div>`).join("")}
           ${daySorted(date).filter(s => !s.pin).map(s => {
-            const p = schedPlace(s), go = schedNavTarget(s);
+            const p = schedPlace(s), go = schedNavTarget(s), marks = keyMarks(s);
             const whereHtml = p ? esc(L_.regionLabel(p)) : go ? IC(go === tripBase() ? "home" : "pin") + esc(go.name) : "";
             const tzNote = s.tz && s.tz !== DEFAULT_TZ ? TZ_LABEL[s.tz] || s.tz : "";
             // 排版（2026-12-07）：名稱 → 標記＋地區 → 備註自成一段（不再和地區擠在同一行用「·」接起來）
@@ -2065,9 +2084,9 @@
               ? `<span class="badge ${cl.level === "maybe" ? "b-maybe" : "b-closed"}">${IC("closed")}${cl.level === "gone" ? esc(cl.text) : "這天" + esc(cl.text)}</span>` : "";
             const mustTag = p && p.must_go ? `<span class="badge b-must">${IC("star")}必去</span>` : "";
             const sub = mustTag + clBadge + (p ? cautionBadges(p, 2) : "") + (meta ? `<span class="rg">${meta}</span>` : "");
-            return `<div class="sched-row" data-sid="${esc(s.id)}" tabindex="0" role="button">
+            return `<div class="sched-row${marks.length ? " key" : ""}" data-sid="${esc(s.id)}" tabindex="0" role="button">
               <div class="sched-time">${s.start ? esc(s.start) + (s.end ? `<small>–${esc(s.end)}</small>` : "") : "<small>時間未定</small>"}</div>
-              <div class="card-main"><div class="card-name">${esc(schedName(s))}</div>
+              <div class="card-main"><div class="card-name">${marks.map(([k, t]) => `<span class="key-ic k-${k}" role="img" aria-label="${t}" title="${t}">${IC(k)}</span>`).join("")}${escIc(schedName(s))}</div>
                 ${sub ? `<div class="card-sub">${sub}</div>` : ""}
                 ${schedSumHtml(s)}</div>
               ${go ? `<a class="go-btn" href="${esc(L_.navUrl(go))}" target="_blank" rel="noopener" title="導航" data-go>${IC("nav")}</a>` : ""}
@@ -2141,7 +2160,7 @@
     const first = noteLines(s.note)[0];
     if (!first) return "";
     const t = first.replace(/（[^（）]*）|\([^()]*\)/g, "").replace(/[。；｜\s]+$/, "").trim();
-    return t ? `<div class="sched-sum">${esc(t)}</div>` : "";
+    return t ? `<div class="sched-sum">${escIc(t)}</div>` : "";
   }
   /* 行程詳情（只看）：按「編輯」才進表單 */
   let schedViewId = null;
@@ -2167,9 +2186,9 @@
     const where = p ? L_.regionLabel(p) : go && go !== p ? go.address || "" : "";
     sh.setAttribute("aria-label", "行程詳情");
     sh.innerHTML = `
-      <div class="sheet-head"><h2>${esc(schedName(s))}</h2><button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button></div>
+      <div class="sheet-head"><h2>${escIc(schedName(s))}</h2><button class="icon-btn" data-close aria-label="關閉">${IC("close")}</button></div>
       <div class="status-line"><span class="sv-when">${s.date ? esc(dayLabel(s.date)) + " " : ""}${time}</span>${tz ? `<span class="paren">（${esc(tz)}）</span>` : ""}
-        ${p && p.must_go ? `<span class="badge b-must">${IC("star", "fill")}必去</span>` : ""}</div>
+        ${p && p.must_go ? `<span class="badge b-must">${IC("star", "fill")}必去</span>` : ""}${keyMarks(s).map(([k, t]) => `<span class="badge ${k === "flag" ? "b-core" : "b-expect"}">${IC(k)}${t}</span>`).join("")}</div>
       ${where ? `<div class="d-meta">${esc(where)}</div>` : ""}
       ${lines.length ? `<div class="d-block">
         <div class="d-label">${IC("note")}備註</div>
@@ -2213,9 +2232,9 @@
         <div class="field"><label>日期</label><input type="date" name="date" value="${esc(date)}" required></div>
         <div class="field"><label>時間（可空）</label><div class="time-row"><input type="time" name="start" value="${esc(s && s.start || "")}"> ～ <input type="time" name="end" value="${esc(s && s.end || "")}"></div></div>
         <div class="field"><label>目的地</label><select name="poi_id"><option value="">（不連結地點）</option>
-          ${base ? `<option value="__base" ${s && s.base && !s.poi_id ? "selected" : ""}>🏠 住宿：${esc(base.name)}</option>` : ""}
-          ${s && s.dest && s.dest.name ? `<option value="__dest" ${!s.poi_id && !s.base ? "selected" : ""}>📍 ${esc(s.dest.name)}</option>` : ""}
-          ${placeGroups(places).map(([label, list]) => `<optgroup label="${esc(label)}">${list.map(it => `<option value="${esc(it.id)}" ${s && s.poi_id === it.id ? "selected" : ""}>${it.must_go ? "★ " : ""}${esc(nameOf(it))}</option>`).join("")}</optgroup>`).join("")}</select>
+          ${base ? `<option value="__base" ${s && s.base && !s.poi_id ? "selected" : ""}>住宿：${esc(base.name)}</option>` : ""}
+          ${s && s.dest && s.dest.name ? `<option value="__dest" ${!s.poi_id && !s.base ? "selected" : ""}>${esc(s.dest.name)}</option>` : ""}
+          ${placeGroups(places).map(([label, list]) => `<optgroup label="${esc(label)}">${list.map(it => `<option value="${esc(it.id)}" ${s && s.poi_id === it.id ? "selected" : ""}>${esc(nameOf(it))}${it.must_go ? "（必去）" : ""}</option>`).join("")}</optgroup>`).join("")}</select>
           <div class="sched-warn" id="schedWarn" hidden></div></div>
         <div class="field"><label>時間是哪裡的時間</label><select name="tz">
           ${[DEFAULT_TZ, "Asia/Taipei"].map(z => `<option value="${z}" ${((s && s.tz) || DEFAULT_TZ) === z ? "selected" : ""}>${TZ_LABEL[z]}</option>`).join("")}</select></div>
@@ -2323,7 +2342,7 @@
 
   /* ---------------- 旅遊工具清單（所有旅程共用：退稅、交通、翻譯等 App 與說明） ---------------- */
   // 內文裡的網址變成可以點的連結（先跳脫再轉換）
-  const linkify = text => esc(text || "").replace(/https?:\/\/[^\s<>"'）)]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+  const linkify = text => escIc(text).replace(/https?:\/\/[^\s<>"'）)]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
   const linksToText = links => (links || []).map(l => (l.label ? l.label + "｜" : "") + l.url).join("\n");
   const textToLinks = text => String(text || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(line => {
     const i = line.search(/https?:\/\//);
@@ -2338,7 +2357,7 @@
   function treeHtml(nodes, path) {
     return `<ul class="tree">${nodes.map((n, i) => {
       const p = path + "." + i, kids = Array.isArray(n.c) ? n.c : [], k = esc(n.k || "info");
-      const head = (TREE_BADGE[n.k] ? `<span class="tbadge">${TREE_BADGE[n.k]}</span>` : "") + `<span class="tnode-t">${placeLinks(esc(n.t || ""))}</span>`;
+      const head = (TREE_BADGE[n.k] ? `<span class="tbadge">${TREE_BADGE[n.k]}</span>` : "") + `<span class="tnode-t">${placeLinks(escIc(n.t))}</span>`;
       const body = (n.d ? `<div class="tnode-d">${placeLinks(linkify(n.d))}</div>` : "") + (kids.length ? treeHtml(kids, p) : "");
       if (!body) return `<li><div class="tnode tleaf tk-${k}">${head}</div></li>`;
       return `<li><details class="tnode tk-${k}" data-tp="${esc(p)}" ${treeOpen.has(p) ? "open" : ""}><summary>${head}</summary>${body}</details></li>`;
@@ -2355,7 +2374,7 @@
       ${list.length > 1 ? `<div class="tree-tools"><span class="small tool-count">工具 ${list.length} 個</span><button class="link-btn" data-tcx="open">全部展開</button><button class="link-btn" data-tcx="close">全部收合</button></div>` : ""}
       ${list.length ? list.map(t => `<details class="panel tool-card" data-tid="${esc(t.id)}" ${open[t.id] ? "open" : ""}>
         <summary>
-          <div class="tool-title">${esc(t.title || "（未命名）")}</div>
+          <div class="tool-title">${escIc(t.title || "（未命名）")}</div>
           <div class="tool-meta">${[t.category, t.country].filter(Boolean).map(x => `<span class="badge b-tool">${esc(x)}</span>`).join(" ")}${clCount(t)}${t.checked ? `<span class="small">查證 ${esc(t.checked)}</span>` : ""}</div>
         </summary>
         ${checklistHtml(t)}
@@ -2567,7 +2586,7 @@
     const arch = items.filter(x => x.archived).length;
     const p = platform();
     const installSteps = isStandalone() ? `<p>${IC("check")}已經是安裝後的 App 模式。</p>`
-      : p === "ios" ? `<ol class="steps"><li>用 <b>Safari</b> 打開這個網址</li><li>點下方的「分享」按鈕 <b>⎋</b></li><li>選「<b>加入主畫面</b>」→「新增」</li></ol>`
+      : p === "ios" ? `<ol class="steps"><li>用 <b>Safari</b> 打開這個網址</li><li>點下方的「分享」按鈕 ${IC("share")}</li><li>選「<b>加入主畫面</b>」→「新增」</li></ol>`
       : p === "android" ? (installEvt ? `<button class="btn primary" data-m="install">安裝 App</button>` :
         `<ol class="steps"><li>用 <b>Chrome</b> 打開這個網址</li><li>點右上角「⋮」</li><li>選「<b>安裝應用程式</b>」或「加到主畫面」</li></ol>`)
       : (installEvt ? `<button class="btn primary" data-m="install">安裝成電腦 App</button>` : `<p class="small">在手機上用 Safari（iPhone）或 Chrome（Android）打開這個網址即可安裝。</p>`);

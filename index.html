@@ -33,7 +33,7 @@
   <header class="topbar">
     <div class="topbar-row">
       <button class="title trip-btn" id="tripTitle" title="切換或新增旅程">旅行決策</button>
-      <button class="date-btn" id="dateBtn" title="查看哪一天的公休狀態"><span class="db-ic">📅</span> <span id="dateLabel">今天</span></button>
+      <button class="date-btn" id="dateBtn" title="查看哪一天的公休狀態"><span class="db-ic"></span> <span id="dateLabel">今天</span></button>
       <input type="date" id="dateInput" class="visually-hidden" tabindex="-1" aria-hidden="true">
       <span class="sync-pill" id="syncPill"></span>
     </div>
@@ -46,7 +46,7 @@
     <main class="views">
       <section class="view" id="mapView">
         <div id="map"></div>
-        <button class="fab" id="locateBtn" title="顯示我的位置">◎</button>
+        <button class="fab" id="locateBtn" title="顯示我的位置" aria-label="顯示我的位置"></button>
         <div class="peek" id="peek" hidden></div>
       </section>
       <section class="view" id="listView">
@@ -71,12 +71,12 @@
   </div>
 
   <nav class="bottom-nav">
-    <button data-tab="map" class="active"><span>🗺️</span>地圖</button>
-    <button data-tab="list"><span>📋</span>清單</button>
-    <button data-tab="schedule"><span>📅</span>行程</button>
-    <button data-tab="rec"><span>✨</span>推薦</button>
-    <button data-tab="tools"><span>🧰</span>工具</button>
-    <button data-tab="more"><span>☰</span>更多</button>
+    <button data-tab="map" class="active"><span></span>地圖</button>
+    <button data-tab="list"><span></span>清單</button>
+    <button data-tab="schedule"><span></span>行程</button>
+    <button data-tab="rec"><span></span>推薦</button>
+    <button data-tab="tools"><span></span>工具</button>
+    <button data-tab="more"><span></span>更多</button>
   </nav>
 </div>
 
